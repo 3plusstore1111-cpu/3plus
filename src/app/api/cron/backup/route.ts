@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server'
 import { createAdminClient, runBackupForAllShops } from '@/lib/backup'
+import { errorMessage } from '@/lib/api-error'
 
 export const dynamic = 'force-dynamic'
 
@@ -31,7 +32,7 @@ export async function GET(request: Request) {
     const result = await runBackupForAllShops(adminClient)
     return NextResponse.json({ ok: true, backup: result })
   } catch (error) {
-    const message = error instanceof Error ? error.message : 'خطأ غير معروف'
+    const message = errorMessage(error)
     return NextResponse.json({ error: message }, { status: 500 })
   }
 }

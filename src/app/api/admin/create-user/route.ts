@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { createClient as createAdminClient, type SupabaseClient } from "@supabase/supabase-js";
 import { requireOwner } from "@/lib/supabase/server";
+import { errorMessage } from "@/lib/api-error";
 
 export const dynamic = "force-dynamic";
 
@@ -12,8 +13,9 @@ export const dynamic = "force-dynamic";
  */
 
 function admin(): SupabaseClient {
-  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
-  const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  // trim: القيم الملصوقة من لوحة Supabase قد تحوي مسافة/سطرًا زائدًا.
+  const url = process.env.NEXT_PUBLIC_SUPABASE_URL?.trim();
+  const key = process.env.SUPABASE_SERVICE_ROLE_KEY?.trim();
   if (!url || !key) {
     throw new Error(
       "متغيرات بيئة Supabase مفقودة: اضبط NEXT_PUBLIC_SUPABASE_URL و SUPABASE_SERVICE_ROLE_KEY.",
@@ -88,7 +90,7 @@ export async function POST(request: Request) {
 
     return NextResponse.json({ ok: true, id: data.user.id });
   } catch (error) {
-    const message = error instanceof Error ? error.message : "خطأ غير معروف";
+    const message = errorMessage(error);
     const status =
       message.includes("غير مصرّح") || message.includes("غير مسجّل") ? 403 : 500;
     return NextResponse.json({ error: message }, { status });
@@ -117,7 +119,7 @@ export async function DELETE(request: Request) {
     }
     return NextResponse.json({ ok: true });
   } catch (error) {
-    const message = error instanceof Error ? error.message : "خطأ غير معروف";
+    const message = errorMessage(error);
     const status =
       message.includes("غير مصرّح") || message.includes("غير مسجّل") ? 403 : 500;
     return NextResponse.json({ error: message }, { status });

@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server'
 import { createClient, getUserProfile } from '@/lib/supabase/server'
+import { errorMessage } from '@/lib/api-error'
 import {
   importShopData,
   validateExportPayload,
@@ -54,7 +55,7 @@ export async function POST(request: Request) {
 
     return NextResponse.json({ ok: true, summary })
   } catch (error) {
-    const message = error instanceof Error ? error.message : 'خطأ غير معروف'
+    const message = errorMessage(error)
     return NextResponse.json({ error: message }, { status: 500 })
   }
 }

@@ -11,8 +11,9 @@ import { buildShopExport, SHOP_TABLES, type ShopExport } from './export-import'
  * يرمي خطأً واضحًا إن غابت متغيرات البيئة.
  */
 export function createAdminClient(): SupabaseClient {
-  const url = process.env.NEXT_PUBLIC_SUPABASE_URL
-  const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY
+  // trim: القيم الملصوقة من لوحة Supabase قد تحوي مسافة/سطرًا زائدًا.
+  const url = process.env.NEXT_PUBLIC_SUPABASE_URL?.trim()
+  const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY?.trim()
   if (!url || !serviceKey) {
     throw new Error(
       'متغيرات بيئة النسخ الاحتياطي مفقودة: اضبط NEXT_PUBLIC_SUPABASE_URL و SUPABASE_SERVICE_ROLE_KEY في ملف .env (راجع .env.example).',

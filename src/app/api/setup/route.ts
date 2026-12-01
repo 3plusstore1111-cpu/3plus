@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { createClient as createAdminClient, type SupabaseClient } from "@supabase/supabase-js";
+import { errorMessage } from "@/lib/api-error";
 
 export const dynamic = "force-dynamic";
 
@@ -11,8 +12,10 @@ export const dynamic = "force-dynamic";
  */
 
 function admin(): SupabaseClient {
-  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
-  const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  // trim: القيم الملصوقة من لوحة Supabase قد تحوي مسافة/سطرًا زائدًا
+  // فيكسر مفتاحًا صحيحًا ظاهريًا.
+  const url = process.env.NEXT_PUBLIC_SUPABASE_URL?.trim();
+  const key = process.env.SUPABASE_SERVICE_ROLE_KEY?.trim();
   if (!url || !key) {
     throw new Error(
       "متغيرات بيئة Supabase مفقودة: اضبط NEXT_PUBLIC_SUPABASE_URL و SUPABASE_SERVICE_ROLE_KEY.",
@@ -38,7 +41,7 @@ export async function GET() {
     const client = admin();
     return NextResponse.json({ ownerExists: await ownerExists(client) });
   } catch (error) {
-    const message = error instanceof Error ? error.message : "خطأ غير معروف";
+    const message = errorMessage(error);
     return NextResponse.json({ error: message }, { status: 500 });
   }
 }
@@ -100,7 +103,7 @@ export async function POST(request: Request) {
 
     return NextResponse.json({ ok: true, id: data.user.id });
   } catch (error) {
-    const message = error instanceof Error ? error.message : "خطأ غير معروف";
+    const message = errorMessage(error);
     return NextResponse.json({ error: message }, { status: 500 });
   }
 }

@@ -18,8 +18,8 @@ export async function getSupportNumbers(
   let whatsapp = shopWhatsapp ?? null;
   if (phone && whatsapp) return { phone, whatsapp };
   try {
-    const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
-    const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
+    const url = process.env.NEXT_PUBLIC_SUPABASE_URL?.trim();
+    const key = process.env.SUPABASE_SERVICE_ROLE_KEY?.trim();
     if (!url || !key) return { phone, whatsapp };
     const supabase = createServiceClient(url, key);
     const { data } = await supabase
