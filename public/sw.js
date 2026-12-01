@@ -1,6 +1,6 @@
 /* 3PLUS service worker — تثبيت PWA + كاش للعمل دون اتصال */
-const CACHE = "3plus-v1";
-const CORE = ["/", "/manifest.webmanifest", "/icons/icon-192.png", "/icons/icon-512.png"];
+const CACHE = "3plus-v2";
+const CORE = ["/manifest.webmanifest", "/icons/icon-192.png", "/icons/icon-512.png"];
 
 self.addEventListener("install", (e) => {
   self.skipWaiting();
@@ -30,6 +30,9 @@ self.addEventListener("fetch", (e) => {
 
   e.respondWith(
     caches.match(req).then((cached) => {
+      // لا تعرض من الكاش إلا استجابة 200 سليمة — استجابة تحويل مخزّنة
+      // (مثلاً "/" التي كانت تحوّل إلى /login) ترفضها Safari.
+      const good = cached && cached.status === 200 ? cached : undefined;
       const network = fetch(req)
         .then((res) => {
           if (res && res.ok) {
@@ -38,9 +41,9 @@ self.addEventListener("fetch", (e) => {
           }
           return res;
         })
-        .catch(() => cached);
+        .catch(() => good);
       // stale-while-revalidate: أعرض الكاش فورًا وحدّثه في الخلفية
-      return cached || network;
+      return good || network;
     }),
   );
 });
