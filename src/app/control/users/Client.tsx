@@ -23,6 +23,12 @@ export default function UsersClient({
   const [fullName, setFullName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
+  const [resetting, setResetting] = useState<Profile | null>(null);
+  const [newPassword, setNewPassword] = useState("");
+  const [confirmNewPassword, setConfirmNewPassword] = useState("");
+  const [resetError, setResetError] = useState("");
+  const [resetBusy, setResetBusy] = useState(false);
   const [role, setRole] = useState<RoleChoice>("employee");
   const [shopId, setShopId] = useState("");
   const [hideProfits, setHideProfits] = useState(true);
@@ -43,6 +49,14 @@ export default function UsersClient({
     e.preventDefault();
     setError("");
     setMsg("");
+    if (password.length < 6) {
+      setError(t("password_min"));
+      return;
+    }
+    if (password !== confirmPassword) {
+      setError(t("passwords_mismatch"));
+      return;
+    }
     setBusy(true);
     try {
       const permissions: Record<string, boolean> = { hide_profits: hideProfits };
@@ -67,6 +81,7 @@ export default function UsersClient({
       setFullName("");
       setEmail("");
       setPassword("");
+      setConfirmPassword("");
       setShowForm(false);
       router.refresh();
     } catch {
@@ -117,6 +132,48 @@ export default function UsersClient({
     router.refresh();
   }
 
+  function openReset(p: Profile) {
+    setResetting(p);
+    setNewPassword("");
+    setConfirmNewPassword("");
+    setResetError("");
+  }
+
+  async function resetPassword(e: React.FormEvent) {
+    e.preventDefault();
+    if (!resetting) return;
+    setResetError("");
+    if (newPassword.length < 6) {
+      setResetError(t("password_min"));
+      return;
+    }
+    if (newPassword !== confirmNewPassword) {
+      setResetError(t("passwords_mismatch"));
+      return;
+    }
+    setResetBusy(true);
+    try {
+      const res = await fetch("/api/admin/reset-password", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ user_id: resetting.id, password: newPassword }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setResetError(data.error || t("error_generic"));
+        return;
+      }
+      setMsg(t("password_updated"));
+      setResetting(null);
+      setNewPassword("");
+      setConfirmNewPassword("");
+    } catch {
+      setResetError(t("error_generic"));
+    } finally {
+      setResetBusy(false);
+    }
+  }
+
   return (
     <div className="space-y-4">
       <div className="flex items-center justify-between">
@@ -156,6 +213,15 @@ export default function UsersClient({
                 required
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
+                dir="ltr"
+              />
+            </Field>
+            <Field label={t("password_confirm")}>
+              <input
+                type="password"
+                required
+                value={confirmPassword}
+                onChange={(e) => setConfirmPassword(e.target.value)}
                 dir="ltr"
               />
             </Field>
@@ -225,6 +291,9 @@ export default function UsersClient({
                 <Btn variant="ghost" onClick={() => openEdit(p)}>
                   {t("permissions")}
                 </Btn>
+                <Btn variant="ghost" onClick={() => openReset(p)}>
+                  {t("change_password")}
+                </Btn>
                 {p.role !== "owner" && (
                   <Btn variant="danger" onClick={() => setDeleting(p)}>
                     {t("delete")}
@@ -284,6 +353,47 @@ export default function UsersClient({
             <Btn type="submit" className="w-full">
               {t("save")}
             </Btn>
+          </form>
+        </Modal>
+      )}
+
+      {resetting && (
+        <Modal title={t("change_password")} onClose={() => setResetting(null)}>
+          <form onSubmit={resetPassword} className="space-y-3">
+            <p className="text-sm font-bold text-slate-200">
+              {resetting.full_name || resetting.email}
+            </p>
+            <Field label={t("new_password")}>
+              <input
+                type="password"
+                required
+                value={newPassword}
+                onChange={(e) => setNewPassword(e.target.value)}
+                dir="ltr"
+              />
+            </Field>
+            <Field label={t("password_confirm")}>
+              <input
+                type="password"
+                required
+                value={confirmNewPassword}
+                onChange={(e) => setConfirmNewPassword(e.target.value)}
+                dir="ltr"
+              />
+            </Field>
+            {resetError && (
+              <p className="rounded-xl border border-danger/50 bg-danger/10 px-3 py-2 text-sm text-red-300">
+                {resetError}
+              </p>
+            )}
+            <div className="flex gap-2">
+              <Btn type="submit" disabled={resetBusy} className="flex-1">
+                {resetBusy ? t("loading") : t("save")}
+              </Btn>
+              <Btn variant="ghost" onClick={() => setResetting(null)}>
+                {t("cancel")}
+              </Btn>
+            </div>
           </form>
         </Modal>
       )}
