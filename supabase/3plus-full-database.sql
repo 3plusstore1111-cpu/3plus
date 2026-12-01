@@ -655,3 +655,14 @@ comment on view public.shop_customers is
   'عملاء كل محل مجمّعين من الصيانات: الاسم والهاتف وعدد الزيارات وإجمالي المدفوع وآخر زيارة وآخر جهاز — لقسم العملاء والرسائل الجماعية عبر واتساب.';
 
 grant select on public.shop_customers to authenticated;
+
+-- ============================================================
+-- 0005_grants.sql — صلاحيات قاعدة البيانات لدور service_role
+-- (كل عمليات السيرفر تعمل بمفتاح service_role؛ بدون GRANT يفشل
+-- الاستعلام بخطأ "permission denied for table profiles")
+-- ============================================================
+
+grant usage on schema public to service_role;
+grant select, insert, update, delete on all tables in schema public to service_role;
+grant usage, select on all sequences in schema public to service_role;
+grant select on public.shop_customers to service_role;
