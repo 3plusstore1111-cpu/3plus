@@ -1,0 +1,521 @@
+"use client";
+
+import { useOptimistic, useState, useTransition } from "react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { useLang } from "@/lib/i18n";
+import type {
+  CashAccount,
+  InventoryItem,
+  Repair,
+  RepairPart,
+  RepairStatus,
+  Shop,
+} from "@/lib/types";
+import {
+  fmtMoney,
+  formatDateTime,
+  profitOf,
+  remainingOf,
+  STATUS_LABELS,
+  waLink,
+} from "@/lib/utils";
+import { createClient } from "@/lib/supabase/client";
+import { Btn, Card, Field, Modal } from "@/components/ui";
+import StatusBadge from "@/components/StatusBadge";
+import Receipt from "@/components/Receipt";
+import QRCode from "@/components/QRCode";
+
+const ALL_STATUSES: RepairStatus[] = [
+  "new",
+  "in_progress",
+  "ready",
+  "delivered",
+  "cancelled",
+];
+
+export default function RepairDetailClient({
+  shop,
+  repair: initial,
+  parts: initialParts,
+  accounts,
+  inventory,
+  partsPaid: partsPaidInitial,
+  labourPaid: labourPaidInitial,
+  receiptsEnabled,
+  qrEnabled,
+  inventoryEnabled,
+  autoWhatsapp,
+}: {
+  shop: Shop;
+  repair: Repair;
+  parts: RepairPart[];
+  accounts: CashAccount[];
+  inventory: InventoryItem[];
+  partsPaid: boolean;
+  labourPaid: boolean;
+  receiptsEnabled: boolean;
+  qrEnabled: boolean;
+  inventoryEnabled: boolean;
+  autoWhatsapp: boolean;
+}) {
+  const { t, lang } = useLang();
+  const router = useRouter();
+  const [, startTransition] = useTransition();
+  const [repair, setRepair] = useState(initial);
+  const [parts, setParts] = useState(initialParts);
+  const [partsPaid, setPartsPaid] = useState(partsPaidInitial);
+  const [labourPaid, setLabourPaid] = useState(labourPaidInitial);
+  const [collectOpen, setCollectOpen] = useState(false);
+  const [collectAmount, setCollectAmount] = useState(0);
+  const [receiptKind, setReceiptKind] = useState<"receive" | "delivery" | null>(null);
+  const [addPartOpen, setAddPartOpen] = useState(false);
+  const [partItemId, setPartItemId] = useState("");
+  const [partName, setPartName] = useState("");
+  const [partCost, setPartCost] = useState(0);
+  const [partSale, setPartSale] = useState(0);
+  const [partQty, setPartQty] = useState(1);
+  const [msg, setMsg] = useState("");
+
+  const [optStatus, setOptStatus] = useOptimistic(
+    repair.status,
+    (_s: RepairStatus, next: RepairStatus) => next,
+  );
+
+  const defaultAccount =
+    repair.deposit_account_id ?? accounts.find((a) => a.is_default)?.id ?? accounts[0]?.id ?? null;
+
+  async function changeStatus(next: RepairStatus) {
+    startTransition(() => setOptStatus(next));
+    const supabase = createClient();
+    const { error } = await supabase
+      .from("repairs")
+      .update({ status: next })
+      .eq("id", repair.id);
+    if (error) {
+      alert(t("error_generic"));
+    } else {
+      setRepair((r) => ({ ...r, status: next }));
+      if (next === "ready" && autoWhatsapp) {
+        window.open(
+          waLink(
+            repair.customer_phone,
+            `${shop.name}: ${t("repair_code")} ${repair.code} — ${lang === "ar" ? "جهازك جاهز للاستلام" : "Your device is ready for pickup"}`,
+          ),
+          "_blank",
+        );
+      }
+    }
+    router.refresh();
+  }
+
+  async function collectPayment() {
+    if (collectAmount <= 0) return;
+    const supabase = createClient();
+    const { error: tErr } = await supabase.from("transactions").insert({
+      shop_id: shop.id,
+      cash_account_id: defaultAccount,
+      type: "income",
+      amount: collectAmount,
+      description: `${t("collect_payment")} — ${repair.code}`,
+      repair_id: repair.id,
+    });
+    if (tErr) {
+      alert(t("error_generic"));
+      return;
+    }
+    const newDeposit = Number(repair.deposit) + collectAmount;
+    await supabase
+      .from("repairs")
+      .update({ deposit: newDeposit })
+      .eq("id", repair.id);
+    setRepair((r) => ({ ...r, deposit: newDeposit }));
+    setCollectOpen(false);
+    setCollectAmount(0);
+    setMsg(t("payment_saved"));
+    router.refresh();
+  }
+
+  async function payCost(kind: "parts" | "labour") {
+    const amount = kind === "parts" ? Number(repair.parts_cost) : Number(repair.labour_cost);
+    if (amount <= 0) return;
+    const supabase = createClient();
+    const { error } = await supabase.from("transactions").insert({
+      shop_id: shop.id,
+      cash_account_id: defaultAccount,
+      type: kind,
+      amount,
+      description: `${kind === "parts" ? t("pay_parts") : t("pay_labour")} — ${repair.code}`,
+      repair_id: repair.id,
+    });
+    if (error) {
+      alert(t("error_generic"));
+      return;
+    }
+    if (kind === "parts") setPartsPaid(true);
+    else setLabourPaid(true);
+    setMsg(t("cost_paid"));
+    router.refresh();
+  }
+
+  async function addPart() {
+    const supabase = createClient();
+    const item = inventory.find((i) => i.id === partItemId);
+    const name = item ? item.name : partName.trim();
+    const cost = item ? Number(item.cost_price) : partCost;
+    const sale = item ? Number(item.sale_price) : partSale;
+    if (!name || partQty < 1) return;
+    if (item && partQty > item.quantity) {
+      alert(t("insufficient_stock"));
+      return;
+    }
+    const { data: pr, error } = await supabase
+      .from("repair_parts")
+      .insert({
+        repair_id: repair.id,
+        inventory_item_id: item?.id ?? null,
+        name,
+        cost,
+        sale_price: sale,
+        qty: partQty,
+      })
+      .select()
+      .single();
+    if (error || !pr) {
+      alert(t("error_generic"));
+      return;
+    }
+    if (item) {
+      await supabase
+        .from("inventory_items")
+        .update({ quantity: item.quantity - partQty })
+        .eq("id", item.id);
+    }
+    const newPartsCost = Number(repair.parts_cost) + cost * partQty;
+    await supabase
+      .from("repairs")
+      .update({ parts_cost: newPartsCost })
+      .eq("id", repair.id);
+    setParts((p) => [...p, pr as RepairPart]);
+    setRepair((r) => ({ ...r, parts_cost: newPartsCost }));
+    setAddPartOpen(false);
+    setPartItemId("");
+    setPartName("");
+    setPartCost(0);
+    setPartSale(0);
+    setPartQty(1);
+    router.refresh();
+  }
+
+  async function removePart(part: RepairPart) {
+    const supabase = createClient();
+    const { error } = await supabase
+      .from("repair_parts")
+      .delete()
+      .eq("id", part.id);
+    if (error) {
+      alert(t("error_generic"));
+      return;
+    }
+    if (part.inventory_item_id) {
+      const item = inventory.find((i) => i.id === part.inventory_item_id);
+      if (item) {
+        await supabase
+          .from("inventory_items")
+          .update({ quantity: item.quantity + part.qty })
+          .eq("id", item.id);
+      }
+    }
+    const newPartsCost = Math.max(
+      0,
+      Number(repair.parts_cost) - Number(part.cost) * part.qty,
+    );
+    await supabase
+      .from("repairs")
+      .update({ parts_cost: newPartsCost })
+      .eq("id", repair.id);
+    setParts((p) => p.filter((x) => x.id !== part.id));
+    setRepair((r) => ({ ...r, parts_cost: newPartsCost }));
+    router.refresh();
+  }
+
+  const warrantyLabel =
+    repair.warranty_months === 0
+      ? t("warranty_none")
+      : lang === "ar"
+        ? `${repair.warranty_months} ${repair.warranty_months === 1 ? "شهر" : "شهور"}`
+        : `${repair.warranty_months} month(s)`;
+
+  return (
+    <div className="space-y-4">
+      <div className="flex items-center justify-between">
+        <Link href="/shop/maintenance" className="text-sm font-bold text-gold">
+          ← {t("back")}
+        </Link>
+        <StatusBadge status={optStatus} />
+      </div>
+
+      {msg && (
+        <div className="rounded-xl border border-emerald-500/50 bg-emerald-500/10 p-3 text-sm text-emerald-300">
+          {msg}
+        </div>
+      )}
+
+      <Card className="space-y-1 text-sm">
+        <div className="flex justify-between">
+          <span className="text-slate-400">{t("repair_code")}</span>
+          <b dir="ltr">{repair.code}</b>
+        </div>
+        <div className="flex justify-between">
+          <span className="text-slate-400">{t("customer_name")}</span>
+          <b>{repair.customer_name}</b>
+        </div>
+        <div className="flex justify-between">
+          <span className="text-slate-400">{t("customer_phone")}</span>
+          <b dir="ltr">{repair.customer_phone}</b>
+        </div>
+        <div className="flex justify-between">
+          <span className="text-slate-400">{t("device_type")}</span>
+          <b>
+            {repair.device_type} {repair.device_model}
+          </b>
+        </div>
+        <div className="flex justify-between">
+          <span className="text-slate-400">{t("fault_desc")}</span>
+          <b>{repair.fault_description || "—"}</b>
+        </div>
+        <div className="flex justify-between">
+          <span className="text-slate-400">{t("device_condition")}</span>
+          <b>{repair.device_condition || "—"}</b>
+        </div>
+        <div className="flex justify-between">
+          <span className="text-slate-400">{t("warranty")}</span>
+          <b>{warrantyLabel}</b>
+        </div>
+        <div className="flex justify-between">
+          <span className="text-slate-400">{t("received_on")}</span>
+          <b>{formatDateTime(repair.created_at)}</b>
+        </div>
+      </Card>
+
+      <Card className="space-y-1 text-sm">
+        <div className="flex justify-between">
+          <span className="text-slate-400">{t("service_price")}</span>
+          <b>{fmtMoney(repair.service_price)}</b>
+        </div>
+        <div className="flex justify-between">
+          <span className="text-slate-400">{t("parts_cost")}</span>
+          <b>{fmtMoney(repair.parts_cost)}</b>
+        </div>
+        <div className="flex justify-between">
+          <span className="text-slate-400">{t("labour_cost")}</span>
+          <b>{fmtMoney(repair.labour_cost)}</b>
+        </div>
+        <div className="flex justify-between">
+          <span className="text-slate-400">{t("profit")}</span>
+          <b className="text-gold">{fmtMoney(profitOf(repair))}</b>
+        </div>
+        <div className="flex justify-between">
+          <span className="text-slate-400">{t("deposit")}</span>
+          <b>{fmtMoney(repair.deposit)}</b>
+        </div>
+        <div className="flex justify-between">
+          <span className="text-slate-400">{t("remaining")}</span>
+          <b className="text-red-400">{fmtMoney(remainingOf(repair))}</b>
+        </div>
+      </Card>
+
+      <Card className="space-y-3">
+        <Field label={t("change_status")}>
+          <select
+            value={optStatus}
+            onChange={(e) => changeStatus(e.target.value as RepairStatus)}
+          >
+            {ALL_STATUSES.map((s) => (
+              <option key={s} value={s}>
+                {lang === "ar" ? STATUS_LABELS[s].ar : STATUS_LABELS[s].en}
+              </option>
+            ))}
+          </select>
+        </Field>
+        <div className="grid grid-cols-2 gap-2">
+          <Btn onClick={() => setCollectOpen(true)}>
+            {t("collect_payment")}
+          </Btn>
+          <Btn
+            variant="ghost"
+            onClick={() => payCost("parts")}
+            disabled={partsPaid || Number(repair.parts_cost) <= 0}
+          >
+            {partsPaid ? `${t("pay_parts")} ✓` : t("pay_parts")}
+          </Btn>
+          <Btn
+            variant="ghost"
+            onClick={() => payCost("labour")}
+            disabled={labourPaid || Number(repair.labour_cost) <= 0}
+          >
+            {labourPaid ? `${t("pay_labour")} ✓` : t("pay_labour")}
+          </Btn>
+          <Btn variant="ghost" href={`/shop/maintenance/${repair.id}/edit`}>
+            {t("edit_maintenance")}
+          </Btn>
+        </div>
+        <a
+          href={waLink(
+            repair.customer_phone,
+            `${shop.name}: ${t("repair_code")} ${repair.code} — ${repair.device_type} ${repair.device_model}`,
+          )}
+          target="_blank"
+          rel="noreferrer"
+          className="block rounded-xl bg-emerald-600 py-2.5 text-center text-sm font-bold text-white"
+        >
+          {t("send_whatsapp")}
+        </a>
+        {receiptsEnabled && (
+          <div className="grid grid-cols-2 gap-2">
+            <Btn variant="dark" onClick={() => setReceiptKind("receive")}>
+              {t("receipt_receive")}
+            </Btn>
+            <Btn variant="dark" onClick={() => setReceiptKind("delivery")}>
+              {t("receipt_delivery")}
+            </Btn>
+          </div>
+        )}
+      </Card>
+
+      {qrEnabled && (
+        <Card className="flex flex-col items-center gap-2">
+          <div className="text-sm font-bold text-gold">{t("qr_tracking")}</div>
+          <QRCode value={repair.code} size={150} />
+          <div className="text-xs text-slate-400" dir="ltr">
+            {repair.code}
+          </div>
+        </Card>
+      )}
+
+      <Card className="space-y-2">
+        <div className="flex items-center justify-between">
+          <h3 className="font-black text-gold">{t("parts_used")}</h3>
+          <Btn variant="ghost" onClick={() => setAddPartOpen(true)}>
+            + {t("add_part")}
+          </Btn>
+        </div>
+        {parts.length === 0 ? (
+          <p className="text-sm text-slate-400">{t("no_parts")}</p>
+        ) : (
+          parts.map((p) => (
+            <div
+              key={p.id}
+              className="flex items-center justify-between gap-2 rounded-xl border border-line bg-navy2 p-2 text-sm"
+            >
+              <div>
+                <div className="font-bold">
+                  {p.name} × {p.qty}
+                </div>
+                <div className="text-xs text-slate-400">
+                  {fmtMoney(p.cost)} • {fmtMoney(p.sale_price * p.qty)}
+                </div>
+              </div>
+              <Btn variant="danger" onClick={() => removePart(p)}>
+                {t("remove")}
+              </Btn>
+            </div>
+          ))
+        )}
+      </Card>
+
+      {collectOpen && (
+        <Modal title={t("collect_payment")} onClose={() => setCollectOpen(false)}>
+          <div className="space-y-3">
+            <Field label={t("payment_amount")}>
+              <input
+                type="number"
+                min={0}
+                max={remainingOf(repair)}
+                value={collectAmount || ""}
+                onChange={(e) => setCollectAmount(Number(e.target.value) || 0)}
+              />
+            </Field>
+            <div className="text-sm text-slate-400">
+              {t("remaining")}: {fmtMoney(remainingOf(repair))}
+            </div>
+            <Btn className="w-full" onClick={collectPayment}>
+              {t("save")}
+            </Btn>
+          </div>
+        </Modal>
+      )}
+
+      {addPartOpen && (
+        <Modal title={t("add_part")} onClose={() => setAddPartOpen(false)}>
+          <div className="space-y-3">
+            {inventoryEnabled && inventory.length > 0 && (
+              <Field label={t("choose_parts")}>
+                <select
+                  value={partItemId}
+                  onChange={(e) => setPartItemId(e.target.value)}
+                >
+                  <option value="">{t("manual_part")}</option>
+                  {inventory.map((i) => (
+                    <option key={i.id} value={i.id}>
+                      {i.name} ({t("available")}: {i.quantity})
+                    </option>
+                  ))}
+                </select>
+              </Field>
+            )}
+            {!partItemId && (
+              <>
+                <Field label={t("part_name")}>
+                  <input
+                    value={partName}
+                    onChange={(e) => setPartName(e.target.value)}
+                  />
+                </Field>
+                <div className="grid grid-cols-2 gap-3">
+                  <Field label={t("cost_price")}>
+                    <input
+                      type="number"
+                      min={0}
+                      value={partCost || ""}
+                      onChange={(e) => setPartCost(Number(e.target.value) || 0)}
+                    />
+                  </Field>
+                  <Field label={t("sale_price")}>
+                    <input
+                      type="number"
+                      min={0}
+                      value={partSale || ""}
+                      onChange={(e) => setPartSale(Number(e.target.value) || 0)}
+                    />
+                  </Field>
+                </div>
+              </>
+            )}
+            <Field label={t("qty")}>
+              <input
+                type="number"
+                min={1}
+                value={partQty}
+                onChange={(e) => setPartQty(Number(e.target.value) || 1)}
+              />
+            </Field>
+            <Btn className="w-full" onClick={addPart}>
+              {t("add")}
+            </Btn>
+          </div>
+        </Modal>
+      )}
+
+      {receiptKind && (
+        <Receipt
+          shop={shop}
+          repair={repair}
+          parts={parts}
+          kind={receiptKind}
+          onClose={() => setReceiptKind(null)}
+        />
+      )}
+    </div>
+  );
+}

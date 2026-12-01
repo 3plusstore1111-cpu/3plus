@@ -1,0 +1,77 @@
+@import "tailwindcss";
+
+@theme {
+  --color-gold: #f3c545;
+  --color-gold-dark: #d4a017;
+  --color-navy: #0b1220;
+  --color-navy2: #111a2e;
+  --color-card: #16213a;
+  --color-card2: #1b2947;
+  --color-line: #24344f;
+  --color-danger: #ef4444;
+  --color-ok: #22c55e;
+}
+
+html {
+  background: #0b1220;
+}
+
+body {
+  background: #0b1220;
+  color: #f1f5f9;
+  font-family: system-ui, -apple-system, "Segoe UI", Tahoma, Arial, sans-serif;
+  -webkit-tap-highlight-color: transparent;
+}
+
+input,
+select,
+textarea {
+  background: #0f1930;
+  border: 1px solid #24344f;
+  border-radius: 0.75rem;
+  color: #f1f5f9;
+  padding: 0.65rem 0.9rem;
+  width: 100%;
+  outline: none;
+}
+
+input:focus,
+select:focus,
+textarea:focus {
+  border-color: #f3c545;
+}
+
+input::placeholder,
+textarea::placeholder {
+  color: #64748b;
+}
+
+button {
+  cursor: pointer;
+}
+
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+::-webkit-scrollbar-thumb {
+  background: #24344f;
+  border-radius: 8px;
+}
+
+/* طباعة الإيصالات: يطبع الإيصال فقط */
+@media print {
+  body * {
+    visibility: hidden;
+  }
+  .receipt-print,
+  .receipt-print * {
+    visibility: visible;
+  }
+  .receipt-print {
+    position: absolute;
+    inset: 0;
+    background: #fff !important;
+    color: #000 !important;
+  }
+}

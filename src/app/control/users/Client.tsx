@@ -1,0 +1,309 @@
+"use client";
+
+import { useRouter } from "next/navigation";
+import { useState } from "react";
+import { createClient } from "@/lib/supabase/client";
+import { useLang } from "@/lib/i18n";
+import type { Profile, Shop } from "@/lib/types";
+import { SHOP_SECTIONS } from "@/lib/sections";
+import { Badge, Btn, Card, EmptyState, Field, Modal } from "@/components/ui";
+
+type RoleChoice = "shop_owner" | "employee";
+
+export default function UsersClient({
+  profiles,
+  shops,
+}: {
+  profiles: Profile[];
+  shops: Shop[];
+}) {
+  const { t } = useLang();
+  const router = useRouter();
+  const [showForm, setShowForm] = useState(false);
+  const [fullName, setFullName] = useState("");
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [role, setRole] = useState<RoleChoice>("employee");
+  const [shopId, setShopId] = useState("");
+  const [hideProfits, setHideProfits] = useState(true);
+  const [editing, setEditing] = useState<Profile | null>(null);
+  const [editPerms, setEditPerms] = useState<Record<string, boolean>>({});
+  const [error, setError] = useState("");
+  const [msg, setMsg] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [deleting, setDeleting] = useState<Profile | null>(null);
+
+  const shopName = (id: string | null) =>
+    shops.find((s) => s.id === id)?.name ?? t("unknown_shop");
+
+  const roleLabel = (r: string) =>
+    r === "owner" ? t("owner_role") : r === "shop_owner" ? t("shop_owner") : t("employee");
+
+  async function createUser(e: React.FormEvent) {
+    e.preventDefault();
+    setError("");
+    setMsg("");
+    setBusy(true);
+    try {
+      const permissions: Record<string, boolean> = { hide_profits: hideProfits };
+      const res = await fetch("/api/admin/create-user", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          email: email.trim(),
+          password,
+          role,
+          shop_id: shopId,
+          full_name: fullName.trim(),
+          permissions,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setError(data.error || t("error_generic"));
+        return;
+      }
+      setMsg(t("user_created"));
+      setFullName("");
+      setEmail("");
+      setPassword("");
+      setShowForm(false);
+      router.refresh();
+    } catch {
+      setError(t("error_generic"));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  function openEdit(p: Profile) {
+    setEditing(p);
+    setEditPerms({ ...(p.permissions ?? {}) });
+  }
+
+  async function savePerms(e: React.FormEvent) {
+    e.preventDefault();
+    if (!editing) return;
+    setError("");
+    const supabase = createClient();
+    const { error } = await supabase
+      .from("profiles")
+      .update({ permissions: editPerms })
+      .eq("id", editing.id);
+    if (error) {
+      setError(error.message);
+      return;
+    }
+    setMsg(t("saved"));
+    setEditing(null);
+    router.refresh();
+  }
+
+  async function deleteUser() {
+    if (!deleting) return;
+    setError("");
+    const res = await fetch("/api/admin/create-user", {
+      method: "DELETE",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ user_id: deleting.id }),
+    });
+    const data = await res.json();
+    if (!res.ok) {
+      setError(data.error || t("error_generic"));
+      return;
+    }
+    setMsg(t("user_deleted"));
+    setDeleting(null);
+    router.refresh();
+  }
+
+  return (
+    <div className="space-y-4">
+      <div className="flex items-center justify-between">
+        <h1 className="text-xl font-black text-gold">{t("users_permissions")}</h1>
+        <Btn onClick={() => setShowForm(true)}>{t("create_user")}</Btn>
+      </div>
+
+      {msg && (
+        <p className="rounded-xl border border-ok/50 bg-ok/10 px-3 py-2 text-sm text-green-300">
+          {msg}
+        </p>
+      )}
+      {error && (
+        <p className="rounded-xl border border-danger/50 bg-danger/10 px-3 py-2 text-sm text-red-300">
+          {error}
+        </p>
+      )}
+
+      {showForm && (
+        <Card>
+          <form onSubmit={createUser} className="space-y-3">
+            <Field label={t("full_name")}>
+              <input value={fullName} onChange={(e) => setFullName(e.target.value)} />
+            </Field>
+            <Field label={t("email")}>
+              <input
+                type="email"
+                required
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                dir="ltr"
+              />
+            </Field>
+            <Field label={t("password")}>
+              <input
+                type="password"
+                required
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                dir="ltr"
+              />
+            </Field>
+            <Field label={t("role")}>
+              <select value={role} onChange={(e) => setRole(e.target.value as RoleChoice)}>
+                <option value="employee">{t("employee")}</option>
+                <option value="shop_owner">{t("shop_owner")}</option>
+              </select>
+            </Field>
+            <Field label={t("shop")}>
+              <select value={shopId} onChange={(e) => setShopId(e.target.value)} required>
+                <option value="">{t("select_shop")}</option>
+                {shops.map((s) => (
+                  <option key={s.id} value={s.id}>
+                    {s.name}
+                  </option>
+                ))}
+              </select>
+            </Field>
+            <label className="flex items-center gap-2 text-sm font-semibold text-slate-200">
+              <input
+                type="checkbox"
+                checked={hideProfits}
+                onChange={(e) => setHideProfits(e.target.checked)}
+                className="h-4 w-4"
+                style={{ width: "1rem" }}
+              />
+              {t("hide_profits")}
+            </label>
+            <div className="flex gap-2">
+              <Btn type="submit" disabled={busy} className="flex-1">
+                {busy ? t("loading") : t("create_user")}
+              </Btn>
+              <Btn variant="ghost" onClick={() => setShowForm(false)}>
+                {t("cancel")}
+              </Btn>
+            </div>
+          </form>
+        </Card>
+      )}
+
+      {profiles.length === 0 ? (
+        <EmptyState text={t("no_users")} />
+      ) : (
+        <div className="space-y-3">
+          {profiles.map((p) => (
+            <Card key={p.id}>
+              <div className="flex items-start justify-between gap-2">
+                <div>
+                  <div className="font-black text-slate-100">
+                    {p.full_name || p.email}
+                  </div>
+                  <div className="mt-0.5 text-xs text-slate-400">{p.email}</div>
+                  <div className="mt-0.5 text-xs text-slate-400">
+                    {p.shop_id ? shopName(p.shop_id) : "—"}
+                  </div>
+                </div>
+                <Badge color={p.role === "owner" ? "#f3c545" : "#38bdf8"}>
+                  {roleLabel(p.role)}
+                </Badge>
+              </div>
+              <div className="mt-1 text-xs text-slate-400">
+                {t("hide_profits")}:{" "}
+                {p.permissions?.hide_profits ? t("yes") : t("no")}
+              </div>
+              <div className="mt-3 flex flex-wrap gap-2">
+                <Btn variant="ghost" onClick={() => openEdit(p)}>
+                  {t("permissions")}
+                </Btn>
+                {p.role !== "owner" && (
+                  <Btn variant="danger" onClick={() => setDeleting(p)}>
+                    {t("delete")}
+                  </Btn>
+                )}
+              </div>
+            </Card>
+          ))}
+        </div>
+      )}
+
+      {editing && (
+        <Modal title={t("permissions")} onClose={() => setEditing(null)}>
+          <form onSubmit={savePerms} className="space-y-3">
+            <p className="text-sm font-bold text-slate-200">
+              {editing.full_name || editing.email}
+            </p>
+            <label className="flex items-center gap-2 text-sm font-semibold text-slate-200">
+              <input
+                type="checkbox"
+                checked={Boolean(editPerms.hide_profits)}
+                onChange={(e) =>
+                  setEditPerms({ ...editPerms, hide_profits: e.target.checked })
+                }
+                className="h-4 w-4"
+                style={{ width: "1rem" }}
+              />
+              {t("hide_profits")}
+            </label>
+            <div>
+              <div className="mb-2 text-sm font-bold text-slate-300">
+                {t("section_permissions")}
+              </div>
+              <div className="space-y-2">
+                {SHOP_SECTIONS.map((s) => {
+                  const key = `allow_${s.id}`;
+                  return (
+                    <label
+                      key={s.id}
+                      className="flex items-center gap-2 text-sm text-slate-200"
+                    >
+                      <input
+                        type="checkbox"
+                        checked={editPerms[key] !== false}
+                        onChange={(e) =>
+                          setEditPerms({ ...editPerms, [key]: e.target.checked })
+                        }
+                        className="h-4 w-4"
+                        style={{ width: "1rem" }}
+                      />
+                      {t(s.key)}
+                    </label>
+                  );
+                })}
+              </div>
+            </div>
+            <Btn type="submit" className="w-full">
+              {t("save")}
+            </Btn>
+          </form>
+        </Modal>
+      )}
+
+      {deleting && (
+        <Modal title={t("confirm_delete")} onClose={() => setDeleting(null)}>
+          <p className="text-sm text-slate-300">{t("delete_user_confirm")}</p>
+          <p className="mt-1 text-sm font-bold text-slate-100">
+            {deleting.full_name || deleting.email}
+          </p>
+          <div className="mt-4 flex gap-2">
+            <Btn variant="danger" onClick={deleteUser} className="flex-1">
+              {t("delete")}
+            </Btn>
+            <Btn variant="ghost" onClick={() => setDeleting(null)}>
+              {t("cancel")}
+            </Btn>
+          </div>
+        </Modal>
+      )}
+    </div>
+  );
+}
