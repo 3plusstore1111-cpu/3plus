@@ -1,0 +1,245 @@
+/**
+ * التقفيل اليومي التلقائي.
+ *
+ * الفكرة: إن لم يضغط صاحب المحل "تقفيل اليوم"، وحان موعد التقفيل
+ * (shops.closing_time) لذلك اليوم، يُقفَّل اليوم تلقائيًا من Vercel Cron
+ * (انظر vercel.json + src/app/api/cron/auto-close/route.ts)، فيُرحَّل
+ * رصيد التقفيل رصيدًا افتتاحيًا لليوم الجديد.
+ *
+ * القواعد:
+ * - يُقفَّل فقط يومٌ مضى موعد تقفيله بتوقيت القاهرة، وفيه حركات
+ *   (تحصيل/تكاليف/مصاريف/خسائر) وماله سجل تقفيل بعد.
+ * - يومٌ بلا حركات لا يحتاج سجلًا — رصيده الافتتاحي هو نفسه رصيد
+ *   آخر يوم مقفل، وصفحة التقفيل تحسبه كذلك أصلًا.
+ * - يومٌ مقفل يدويًا لا يُعاد تقفيله أبدًا.
+ * - الأيام الناقصة تُقفَّل بالترتيب من الأقدم للأحدث، فيبقى رصيد
+ *   الافتتاح لكل يوم = رصيد تقفيل اليوم الذي قبله (نفس معادلات
+ *   صفحة التقفيل اليومي: صافي الربح = المحصَّل − القطع − الشغل
+ *   − المصاريف − الخسائر، والخسائر تشمل المرتجعات).
+ * - كل التواريخ بتوقيت القاهرة (Africa/Cairo)، لأن يوم المحل
+ *   هو يوم القاهرة لا يوم UTC.
+ */
+
+import type { SupabaseClient } from "@supabase/supabase-js";
+import type { Closing, Transaction } from "./types";
+
+const CAIRO_TZ = "Africa/Cairo";
+
+const cairoDateFmt = new Intl.DateTimeFormat("en-CA", {
+  timeZone: CAIRO_TZ,
+  year: "numeric",
+  month: "2-digit",
+  day: "2-digit",
+});
+
+const cairoTimeFmt = new Intl.DateTimeFormat("en-GB", {
+  timeZone: CAIRO_TZ,
+  hour: "2-digit",
+  minute: "2-digit",
+  hourCycle: "h23",
+});
+
+/** تاريخ لحظة ما بتوقيت القاهرة بصيغة YYYY-MM-DD */
+export function cairoToday(date = new Date()): string {
+  return cairoDateFmt.format(date);
+}
+
+/** وقت لحظة ما بتوقيت القاهرة بصيغة HH:MM */
+export function cairoTime(date = new Date()): string {
+  return cairoTimeFmt.format(date);
+}
+
+/** تاريخ حركة (created_at) بتوقيت القاهرة */
+export function cairoDateOf(iso: string): string {
+  return cairoDateFmt.format(new Date(iso));
+}
+
+/** أضف عدد أيام لتاريخ YYYY-MM-DD */
+export function addDays(isoDate: string, days: number): string {
+  const [y, m, d] = isoDate.split("-").map(Number);
+  const dt = new Date(Date.UTC(y, m - 1, d + days));
+  return dt.toISOString().slice(0, 10);
+}
+
+export interface DaySums {
+  collected: number;
+  partsCost: number;
+  labourCost: number;
+  expenses: number;
+  losses: number;
+}
+
+/** مجاميع يوم من حركاته — نفس معادلات صفحة التقفيل اليومي */
+export function sumDay(txs: Transaction[]): DaySums {
+  const sum = (type: string) =>
+    txs
+      .filter((x) => x.type === type)
+      .reduce((s, x) => s + Number(x.amount || 0), 0);
+  return {
+    collected: sum("income"),
+    partsCost: sum("parts"),
+    labourCost: sum("labour"),
+    expenses: sum("expense"),
+    losses: sum("loss") + sum("refund"),
+  };
+}
+
+export interface ClosingDraft {
+  date: string;
+  opening_balance: number;
+  collected: number;
+  parts_cost: number;
+  labour_cost: number;
+  expenses: number;
+  losses: number;
+  net_profit: number;
+  closing_balance: number;
+}
+
+/**
+ * احسب مسودات التقفيل الناقصة لمحل واحد.
+ * `existing`: صفوف closings الحالية. `txs`: كل حركات المحل.
+ * `closingTime`: موعد التقفيل "HH:MM". `now`: اللحظة الحالية.
+ */
+export function computeMissingClosings(
+  existing: Closing[],
+  txs: Transaction[],
+  closingTime: string,
+  now = new Date(),
+): ClosingDraft[] {
+  if (!/^\d{2}:\d{2}$/.test(closingTime)) return [];
+
+  const today = cairoToday(now);
+  const nowTime = cairoTime(now);
+  const lastCloseable = nowTime >= closingTime ? today : addDays(today, -1);
+
+  const byDate = new Map<string, Transaction[]>();
+  for (const tx of txs) {
+    const d = cairoDateOf(tx.created_at);
+    const arr = byDate.get(d) ?? [];
+    arr.push(tx);
+    byDate.set(d, arr);
+  }
+  const txDates = [...byDate.keys()].sort();
+  if (txDates.length === 0) return [];
+
+  const start = txDates[0];
+  if (start > lastCloseable) return [];
+
+  const existingByDate = new Map(existing.map((c) => [c.date, c]));
+
+  // الرصيد الافتتاحي لبداية المشي = رصيد تقفيل آخر يوم مقفل قبلها
+  const before = existing
+    .filter((c) => c.date < start)
+    .sort((a, b) => a.date.localeCompare(b.date));
+  let running =
+    before.length > 0 ? Number(before[before.length - 1].closing_balance) : 0;
+
+  const drafts: ClosingDraft[] = [];
+  let d = start;
+  while (d <= lastCloseable) {
+    const ex = existingByDate.get(d);
+    if (ex) {
+      running = Number(ex.closing_balance);
+    } else {
+      const dayTxs = byDate.get(d);
+      if (dayTxs && dayTxs.length > 0) {
+        const s = sumDay(dayTxs);
+        const net =
+          s.collected - s.partsCost - s.labourCost - s.expenses - s.losses;
+        const closingBalance = running + net;
+        drafts.push({
+          date: d,
+          opening_balance: running,
+          collected: s.collected,
+          parts_cost: s.partsCost,
+          labour_cost: s.labourCost,
+          expenses: s.expenses,
+          losses: s.losses,
+          net_profit: net,
+          closing_balance: closingBalance,
+        });
+        running = closingBalance;
+      }
+    }
+    d = addDays(d, 1);
+  }
+  return drafts;
+}
+
+export interface AutoCloseShopResult {
+  shop: string;
+  closingTime: string;
+  closed: string[];
+}
+
+export interface AutoCloseResult {
+  atCairo: string;
+  shops: AutoCloseShopResult[];
+  closedTotal: number;
+}
+
+/** شغّل التقفيل التلقائي لكل المحلات التي حددت موعد تقفيل */
+export async function runAutoCloseForAllShops(
+  admin: SupabaseClient,
+): Promise<AutoCloseResult> {
+  const { data: shops, error: shopsError } = await admin
+    .from("shops")
+    .select("id, name, closing_time")
+    .not("closing_time", "is", null);
+  if (shopsError) throw new Error(shopsError.message);
+
+  const results: AutoCloseShopResult[] = [];
+  let closedTotal = 0;
+
+  for (const shop of (shops ?? []) as {
+    id: string;
+    name: string | null;
+    closing_time: string | null;
+  }[]) {
+    const closingTime = String(shop.closing_time ?? "");
+    if (!/^\d{2}:\d{2}$/.test(closingTime)) continue;
+
+    const [{ data: closings, error: closingsError }, { data: txs, error: txsError }] =
+      await Promise.all([
+        admin
+          .from("closings")
+          .select("*")
+          .eq("shop_id", shop.id)
+          .order("date", { ascending: true }),
+        admin
+          .from("transactions")
+          .select("*")
+          .eq("shop_id", shop.id)
+          .order("created_at", { ascending: true })
+          .limit(10000),
+      ]);
+    if (closingsError) throw new Error(closingsError.message);
+    if (txsError) throw new Error(txsError.message);
+
+    const drafts = computeMissingClosings(
+      (closings as Closing[]) ?? [],
+      (txs as Transaction[]) ?? [],
+      closingTime,
+    );
+    for (const draft of drafts) {
+      const { error } = await admin
+        .from("closings")
+        .upsert({ shop_id: shop.id, ...draft }, { onConflict: "shop_id,date" });
+      if (error) throw new Error(error.message);
+    }
+    closedTotal += drafts.length;
+    results.push({
+      shop: shop.name ?? shop.id,
+      closingTime,
+      closed: drafts.map((d) => d.date),
+    });
+  }
+
+  const now = new Date();
+  return {
+    atCairo: `${cairoToday(now)} ${cairoTime(now)}`,
+    shops: results,
+    closedTotal,
+  };
+}
