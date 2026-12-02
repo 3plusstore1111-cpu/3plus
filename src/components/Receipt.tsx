@@ -1,7 +1,7 @@
 "use client";
 
-import type { Repair, RepairPart, Shop } from "@/lib/types";
-import { fmtMoney, profitOf, remainingOf } from "@/lib/utils";
+import type { Repair, Shop } from "@/lib/types";
+import { fmtMoney, remainingOf } from "@/lib/utils";
 import { useLang } from "@/lib/i18n";
 import QRCode from "./QRCode";
 import { Btn } from "./ui";
@@ -13,13 +13,11 @@ import { Btn } from "./ui";
 export default function Receipt({
   shop,
   repair,
-  parts,
   kind,
   onClose,
 }: {
   shop: Shop;
   repair: Repair;
-  parts: RepairPart[];
   kind: "receive" | "delivery";
   onClose: () => void;
 }) {
@@ -111,25 +109,6 @@ export default function Receipt({
               <span>{t("remaining")}:</span>
               <b>{fmtMoney(remainingOf(repair))}</b>
             </div>
-            {kind === "delivery" && (
-              <div className="flex justify-between">
-                <span>{t("profit")}:</span>
-                <b>{fmtMoney(profitOf(repair))}</b>
-              </div>
-            )}
-            {parts.length > 0 && (
-              <div className="mt-2">
-                <div className="font-bold">{t("inventory")}:</div>
-                {parts.map((p) => (
-                  <div key={p.id} className="flex justify-between">
-                    <span>
-                      {p.name} × {p.qty}
-                    </span>
-                    <span>{fmtMoney(p.sale_price * p.qty)}</span>
-                  </div>
-                ))}
-              </div>
-            )}
           </div>
 
           <div className="mt-4 flex flex-col items-center gap-1">

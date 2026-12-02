@@ -126,14 +126,14 @@ export default function EditRepairClient({
           <Field label={t("service_price")}>
             <input type="number" min={0} value={servicePrice || ""} onChange={(e) => setServicePrice(Number(e.target.value) || 0)} />
           </Field>
+          <Field label={t("deposit")}>
+            <input type="number" min={0} value={deposit || ""} onChange={(e) => setDeposit(Number(e.target.value) || 0)} />
+          </Field>
           <Field label={t("parts_cost")}>
             <input type="number" min={0} value={partsCost || ""} onChange={(e) => setPartsCost(Number(e.target.value) || 0)} />
           </Field>
           <Field label={t("labour_cost")}>
             <input type="number" min={0} value={labourCost || ""} onChange={(e) => setLabourCost(Number(e.target.value) || 0)} />
-          </Field>
-          <Field label={t("deposit")}>
-            <input type="number" min={0} value={deposit || ""} onChange={(e) => setDeposit(Number(e.target.value) || 0)} />
           </Field>
         </div>
         <div className="grid grid-cols-2 gap-3">

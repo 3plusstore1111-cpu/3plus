@@ -3,7 +3,7 @@
 import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useLang } from "@/lib/i18n";
-import type { CashAccount, InventoryItem, RepairPart, Shop, Supplier } from "@/lib/types";
+import type { CashAccount, InventoryItem, Shop, Supplier } from "@/lib/types";
 import { cn, fmtMoney, genRepairCode, profitOf, remainingOf, waLink } from "@/lib/utils";
 import { createClient } from "@/lib/supabase/client";
 import { Btn, Card, Field } from "@/components/ui";
@@ -61,7 +61,6 @@ export default function NewRepairClient({
   const [picked, setPicked] = useState<PickedItem[]>([]);
   const [savedRepair, setSavedRepair] = useState<{
     repair: Parameters<typeof Receipt>[0]["repair"];
-    parts: RepairPart[];
   } | null>(null);
 
   const pickedCost = useMemo(
@@ -164,9 +163,8 @@ export default function NewRepairClient({
         });
       }
 
-      const partsRows: RepairPart[] = [];
       for (const p of picked) {
-        const { data: pr } = await supabase
+        await supabase
           .from("repair_parts")
           .insert({
             repair_id: repair.id,
@@ -180,7 +178,6 @@ export default function NewRepairClient({
           })
           .select()
           .single();
-        if (pr) partsRows.push(pr as RepairPart);
         await supabase
           .from("inventory_items")
           .update({ quantity: p.item.quantity - p.qty })
@@ -193,7 +190,7 @@ export default function NewRepairClient({
         details: `${code} — ${deviceType} ${deviceModel}`,
       });
 
-      setSavedRepair({ repair, parts: partsRows });
+      setSavedRepair({ repair });
       router.refresh();
     } catch (e) {
       console.error(e);
@@ -306,6 +303,14 @@ export default function NewRepairClient({
                   onChange={(e) => setServicePrice(Number(e.target.value) || 0)}
                 />
               </Field>
+              <Field label={t("deposit")}>
+                <input
+                  type="number"
+                  min={0}
+                  value={deposit || ""}
+                  onChange={(e) => setDeposit(Number(e.target.value) || 0)}
+                />
+              </Field>
               <Field label={t("parts_cost")}>
                 <input
                   type="number"
@@ -320,14 +325,6 @@ export default function NewRepairClient({
                   min={0}
                   value={labourCost || ""}
                   onChange={(e) => setLabourCost(Number(e.target.value) || 0)}
-                />
-              </Field>
-              <Field label={t("deposit")}>
-                <input
-                  type="number"
-                  min={0}
-                  value={deposit || ""}
-                  onChange={(e) => setDeposit(Number(e.target.value) || 0)}
                 />
               </Field>
             </div>
@@ -518,7 +515,6 @@ export default function NewRepairClient({
           <Receipt
             shop={shop}
             repair={savedRepair.repair}
-            parts={savedRepair.parts}
             kind="receive"
             onClose={() => router.push("/shop/maintenance")}
           />

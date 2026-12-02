@@ -691,7 +691,6 @@ export default function RepairDetailClient({
         <Receipt
           shop={shop}
           repair={repair}
-          parts={parts}
           kind={receiptKind}
           onClose={() => setReceiptKind(null)}
         />
