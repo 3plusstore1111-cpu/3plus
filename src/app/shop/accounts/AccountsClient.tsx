@@ -49,6 +49,11 @@ export default function AccountsClient({
   const [toAccount, setToAccount] = useState(accounts[1]?.id ?? accounts[0]?.id ?? "");
   const [transferAmount, setTransferAmount] = useState(0);
   const [msg, setMsg] = useState("");
+  const [addOpen, setAddOpen] = useState(false);
+  const [accName, setAccName] = useState("");
+  const [accOpening, setAccOpening] = useState(0);
+  const [accErr, setAccErr] = useState("");
+  const [accBusy, setAccBusy] = useState(false);
 
   const balances = useMemo(() => {
     const map = new Map<string, number>();
@@ -116,6 +121,36 @@ export default function AccountsClient({
     router.refresh();
   }
 
+  async function saveAccount() {
+    const name = accName.trim();
+    if (!name) {
+      setAccErr(t("account_name_required"));
+      return;
+    }
+    setAccBusy(true);
+    setAccErr("");
+    const supabase = createClient();
+    const { data, error } = await supabase
+      .from("cash_accounts")
+      .insert({ shop_id: shopId, name, opening_balance: accOpening || 0 })
+      .select("id")
+      .single();
+    setAccBusy(false);
+    if (error || !data) {
+      setAccErr(t("error_generic"));
+      return;
+    }
+    // لو لم يكن هناك درج قبل ذلك، اجعل الجديد هو المختار في الحركات والتحويل.
+    if (!txAccount) setTxAccount(data.id);
+    if (!fromAccount) setFromAccount(data.id);
+    if (!toAccount) setToAccount(data.id);
+    setAddOpen(false);
+    setAccName("");
+    setAccOpening(0);
+    setMsg(t("account_added"));
+    router.refresh();
+  }
+
   async function zeroBalances() {
     if (!window.confirm(t("confirm_zero"))) return;
     const supabase = createClient();
@@ -177,6 +212,16 @@ export default function AccountsClient({
           {t("transfer")}
         </Btn>
       </div>
+      <Btn
+        variant="ghost"
+        className="w-full"
+        onClick={() => {
+          setAccErr("");
+          setAddOpen(true);
+        }}
+      >
+        {t("add_account")}
+      </Btn>
       {zeroEnabled && (
         <Btn variant="danger" className="w-full" onClick={zeroBalances}>
           {t("zero_balances")}
@@ -281,6 +326,36 @@ export default function AccountsClient({
             </Field>
             <Btn className="w-full" onClick={saveTransfer}>
               {t("save")}
+            </Btn>
+          </div>
+        </Modal>
+      )}
+
+      {addOpen && (
+        <Modal title={t("add_account")} onClose={() => setAddOpen(false)}>
+          <div className="space-y-3">
+            <Field label={t("account_name")}>
+              <input
+                value={accName}
+                onChange={(e) => setAccName(e.target.value)}
+                placeholder="كاش / انستا / محفظتي"
+              />
+            </Field>
+            <Field label={t("opening_balance")}>
+              <input
+                type="number"
+                min={0}
+                value={accOpening || ""}
+                onChange={(e) => setAccOpening(Number(e.target.value) || 0)}
+              />
+            </Field>
+            {accErr && (
+              <p className="rounded-xl border border-danger/50 bg-danger/10 px-3 py-2 text-sm text-red-300">
+                {accErr}
+              </p>
+            )}
+            <Btn className="w-full" onClick={saveAccount} disabled={accBusy}>
+              {accBusy ? t("loading") : t("save")}
             </Btn>
           </div>
         </Modal>
