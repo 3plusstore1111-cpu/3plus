@@ -1,9 +1,11 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useLang } from "@/lib/i18n";
 import type { CashAccount, Transaction, TransactionType } from "@/lib/types";
+import type { SupplierDebt } from "@/lib/data";
 import { fmtMoney, formatDateTime } from "@/lib/utils";
 import { createClient } from "@/lib/supabase/client";
 import { Btn, Card, EmptyState, Field, Modal } from "@/components/ui";
@@ -30,11 +32,13 @@ export default function AccountsClient({
   shopId,
   accounts,
   transactions,
+  debts,
   zeroEnabled,
 }: {
   shopId: string;
   accounts: CashAccount[];
   transactions: Transaction[];
+  debts: SupplierDebt[];
   zeroEnabled: boolean;
 }) {
   const { t } = useLang();
@@ -54,6 +58,7 @@ export default function AccountsClient({
   const [accOpening, setAccOpening] = useState(0);
   const [accErr, setAccErr] = useState("");
   const [accBusy, setAccBusy] = useState(false);
+  const [openDebt, setOpenDebt] = useState<string | null>(null);
 
   const balances = useMemo(() => {
     const map = new Map<string, number>();
@@ -69,6 +74,11 @@ export default function AccountsClient({
   const totalBalance = useMemo(
     () => accounts.reduce((s, a) => s + (balances.get(a.id) ?? 0), 0),
     [accounts, balances],
+  );
+
+  const debtsTotal = useMemo(
+    () => debts.reduce((s, d) => s + d.total, 0),
+    [debts],
   );
 
   async function saveTransaction() {
@@ -227,6 +237,66 @@ export default function AccountsClient({
           {t("zero_balances")}
         </Btn>
       )}
+
+      <Card>
+        <div className="flex items-center justify-between">
+          <h2 className="font-black text-gold">{t("suppliers_account")}</h2>
+          <b className="text-amber-300">{fmtMoney(debtsTotal)}</b>
+        </div>
+        {debts.length === 0 ? (
+          <p className="mt-2 text-sm text-slate-400">
+            {t("no_supplier_debts")}
+          </p>
+        ) : (
+          <div className="mt-3 space-y-2">
+            {debts.map((d) => (
+              <div
+                key={d.supplier_id}
+                className="rounded-xl border border-line bg-navy2"
+              >
+                <button
+                  type="button"
+                  onClick={() =>
+                    setOpenDebt(openDebt === d.supplier_id ? null : d.supplier_id)
+                  }
+                  className="flex w-full items-center justify-between gap-2 p-2 text-sm"
+                >
+                  <div className="min-w-0 text-start">
+                    <div className="truncate font-bold">{d.supplier_name}</div>
+                    <div className="text-xs text-slate-400" dir="ltr">
+                      {d.supplier_phone ?? "—"}
+                    </div>
+                  </div>
+                  <b className="shrink-0 text-amber-300">
+                    {fmtMoney(d.total)}
+                  </b>
+                </button>
+                {openDebt === d.supplier_id && (
+                  <div className="space-y-1 border-t border-line p-2">
+                    {d.items.map((it, i) => (
+                      <Link
+                        key={`${it.repair_id}-${i}`}
+                        href={`/shop/maintenance/${it.repair_id}`}
+                        className="flex items-center justify-between gap-2 text-sm"
+                      >
+                        <div className="min-w-0">
+                          <div className="truncate font-bold">
+                            {it.part_name ?? t("repair_parts_label")}
+                          </div>
+                          <div className="text-xs text-slate-400" dir="ltr">
+                            {it.repair_code} • {formatDateTime(it.repair_date)}
+                          </div>
+                        </div>
+                        <b className="shrink-0">{fmtMoney(it.amount)}</b>
+                      </Link>
+                    ))}
+                  </div>
+                )}
+              </div>
+            ))}
+          </div>
+        )}
+      </Card>
 
       <Card>
         <h2 className="mb-3 font-black text-gold">{t("transactions")}</h2>

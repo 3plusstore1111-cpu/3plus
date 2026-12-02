@@ -201,6 +201,136 @@ export async function listSuppliers(shopId: string): Promise<Supplier[]> {
   return (data as Supplier[]) ?? [];
 }
 
+/** بند مستحق لمورد: قطعة آجلة، أو تكلفة قطع إجمالية آجلة (قطع بدون مخزون) */
+export interface SupplierDebtItem {
+  repair_id: string;
+  repair_code: string;
+  repair_date: string;
+  /** اسم القطعة، أو null لبند تكلفة القطع الإجمالية */
+  part_name: string | null;
+  amount: number;
+}
+
+/** إجمالي ما يستحقه مورد + تفاصيل البنود */
+export interface SupplierDebt {
+  supplier_id: string;
+  supplier_name: string;
+  supplier_phone: string | null;
+  total: number;
+  items: SupplierDebtItem[];
+}
+
+/**
+ * حساب الموردين: ما يستحقه كل مورد من القطع الآجلة (قراءة فقط).
+ * - قطع آجلة (repair_parts.pay_status='credit' + supplier_id): التكلفة × الكمية.
+ * - تكلفة قطع إجمالية آجلة (repairs.parts_pay_status='credit' + parts_supplier_id):
+ *   تُحسب فقط للصيانات التي لا توجد لها صفوف قطع، حتى لا تُحسب تكلفة
+ *   قطع المخزون مرتين.
+ * الموردون بلا مستحقات لا يظهرون؛ يُحسب كل شيء داخل المحل الحالي
+ * (RLS يعزل المحلات عن بعضها).
+ */
+export async function listSupplierDebts(
+  shopId: string,
+): Promise<SupplierDebt[]> {
+  const supabase = await createClient();
+  const [suppliersRes, repairsRes, partsRes] = await Promise.all([
+    supabase
+      .from("suppliers")
+      .select("id, name, phone")
+      .eq("shop_id", shopId),
+    supabase
+      .from("repairs")
+      .select("id, code, created_at, parts_cost, parts_supplier_id")
+      .eq("shop_id", shopId)
+      .eq("parts_pay_status", "credit")
+      .not("parts_supplier_id", "is", null),
+    supabase
+      .from("repair_parts")
+      .select(
+        "repair_id, name, cost, qty, pay_status, supplier_id, repairs!inner(shop_id, code, created_at)",
+      )
+      .eq("repairs.shop_id", shopId),
+  ]);
+  if (suppliersRes.error || repairsRes.error || partsRes.error) return [];
+  const suppliers = (suppliersRes.data ?? []) as {
+    id: string;
+    name: string;
+    phone: string | null;
+  }[];
+  const creditRepairs = (repairsRes.data ?? []) as {
+    id: string;
+    code: string;
+    created_at: string;
+    parts_cost: number;
+    parts_supplier_id: string;
+  }[];
+  const allParts = ((partsRes.data ?? []) as unknown as {
+    repair_id: string;
+    name: string;
+    cost: number;
+    qty: number;
+    pay_status: string;
+    supplier_id: string | null;
+    repairs: { code: string; created_at: string };
+  }[]);
+
+  const bySupplier = new Map<string, SupplierDebt>();
+  function addItem(supplierId: string, item: SupplierDebtItem) {
+    const s = suppliers.find((x) => x.id === supplierId);
+    if (!s) return;
+    const d = bySupplier.get(supplierId) ?? {
+      supplier_id: supplierId,
+      supplier_name: s.name,
+      supplier_phone: s.phone,
+      total: 0,
+      items: [],
+    };
+    d.items.push(item);
+    d.total += item.amount;
+    bySupplier.set(supplierId, d);
+  }
+
+  for (const p of allParts) {
+    if (p.pay_status !== "credit" || !p.supplier_id) continue;
+    // PostgREST يعيد العلاقة many-to-one ككائن واحد؛ نحمي القراءة لو جاءت مصفوفة
+    const rep = Array.isArray(p.repairs) ? p.repairs[0] : p.repairs;
+    if (!rep) continue;
+    addItem(p.supplier_id, {
+      repair_id: p.repair_id,
+      repair_code: rep.code,
+      repair_date: rep.created_at,
+      part_name: p.name,
+      amount: Number(p.cost) * p.qty,
+    });
+  }
+
+  const partsByRepair = new Map<string, number>();
+  for (const p of allParts) {
+    partsByRepair.set(p.repair_id, (partsByRepair.get(p.repair_id) ?? 0) + 1);
+  }
+  for (const r of creditRepairs) {
+    // صيانة لها صفوف قطع: تُحسب القطع الآجلة فقط، لا الإجمالي
+    if ((partsByRepair.get(r.id) ?? 0) > 0) continue;
+    addItem(r.parts_supplier_id, {
+      repair_id: r.id,
+      repair_code: r.code,
+      repair_date: r.created_at,
+      part_name: null,
+      amount: Number(r.parts_cost),
+    });
+  }
+
+  return [...bySupplier.values()]
+    .filter((d) => d.total > 0)
+    .map((d) => ({
+      ...d,
+      items: d.items.sort((a, b) =>
+        b.repair_date.localeCompare(a.repair_date),
+      ),
+    }))
+    .sort((a, b) => b.total - a.total);
+}
+
 export async function listTickets(shopId?: string): Promise<Ticket[]> {
   const supabase = await createClient();
   let q = supabase

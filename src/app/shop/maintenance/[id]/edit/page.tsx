@@ -1,4 +1,4 @@
-import { getRepair, listCashAccounts } from "@/lib/data";
+import { getRepair, listCashAccounts, listSuppliers } from "@/lib/data";
 import { getShopContext } from "@/lib/shop-context";
 import EditRepairClient from "./EditRepairClient";
 
@@ -15,5 +15,6 @@ export default async function EditRepairPage({
   const repair = await getRepair(shop.id, id);
   if (!repair) return null;
   const accounts = await listCashAccounts(shop.id);
-  return <EditRepairClient shopId={shop.id} repair={repair} accounts={accounts} />;
+  const suppliers = await listSuppliers(shop.id);
+  return <EditRepairClient shopId={shop.id} repair={repair} accounts={accounts} suppliers={suppliers} />;
 }

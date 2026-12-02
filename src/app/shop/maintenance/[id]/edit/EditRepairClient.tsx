@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { useLang } from "@/lib/i18n";
-import type { CashAccount, Repair } from "@/lib/types";
+import type { CashAccount, Repair, Supplier } from "@/lib/types";
 import { fmtMoney, profitOf, remainingOf, STATUS_LABELS } from "@/lib/utils";
 import { createClient } from "@/lib/supabase/client";
 import { Btn, Card, Field } from "@/components/ui";
@@ -14,10 +14,12 @@ export default function EditRepairClient({
   shopId,
   repair,
   accounts,
+  suppliers,
 }: {
   shopId: string;
   repair: Repair;
   accounts: CashAccount[];
+  suppliers: Supplier[];
 }) {
   const { t, lang } = useLang();
   const router = useRouter();
@@ -33,6 +35,12 @@ export default function EditRepairClient({
   const [condition, setCondition] = useState(repair.device_condition ?? "");
   const [servicePrice, setServicePrice] = useState(Number(repair.service_price));
   const [partsCost, setPartsCost] = useState(Number(repair.parts_cost));
+  const [partsSupplierId, setPartsSupplierId] = useState(
+    repair.parts_supplier_id ?? "",
+  );
+  const [partsPayStatus, setPartsPayStatus] = useState<"paid" | "credit">(
+    repair.parts_pay_status ?? "paid",
+  );
   const [labourCost, setLabourCost] = useState(Number(repair.labour_cost));
   const [deposit, setDeposit] = useState(Number(repair.deposit));
   const [depositAccountId, setDepositAccountId] = useState(
@@ -57,6 +65,8 @@ export default function EditRepairClient({
         device_condition: condition.trim() || null,
         service_price: servicePrice,
         parts_cost: partsCost,
+        parts_supplier_id: partsSupplierId || null,
+        parts_pay_status: partsPayStatus,
         labour_cost: labourCost,
         deposit,
         deposit_account_id: depositAccountId || null,
@@ -124,6 +134,24 @@ export default function EditRepairClient({
           </Field>
           <Field label={t("deposit")}>
             <input type="number" min={0} value={deposit || ""} onChange={(e) => setDeposit(Number(e.target.value) || 0)} />
+          </Field>
+        </div>
+        <div className="grid grid-cols-2 gap-3">
+          {suppliers.length > 0 && (
+            <Field label={t("supplier")}>
+              <select value={partsSupplierId} onChange={(e) => setPartsSupplierId(e.target.value)}>
+                <option value="">{t("no_supplier")}</option>
+                {suppliers.map((s) => (
+                  <option key={s.id} value={s.id}>{s.name}</option>
+                ))}
+              </select>
+            </Field>
+          )}
+          <Field label={t("part_pay_method")}>
+            <select value={partsPayStatus} onChange={(e) => setPartsPayStatus(e.target.value as "paid" | "credit")}>
+              <option value="paid">{t("part_cash")}</option>
+              <option value="credit">{t("part_credit")}</option>
+            </select>
           </Field>
         </div>
         <Field label={t("deposit_account")}>

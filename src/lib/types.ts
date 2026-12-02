@@ -53,6 +53,10 @@ export interface Repair {
   device_condition: string | null;
   service_price: number;
   parts_cost: number;
+  /** المورد الذي جاءت منه قطعة الغيار المشتراة وقتها بدون مخزون (اختياري) */
+  parts_supplier_id: string | null;
+  /** 'paid' = كاش/مدفوعة للمورد، 'credit' = آجل/مستحقة للمورد — لتكلفة القطع الإجمالية */
+  parts_pay_status: "paid" | "credit";
   labour_cost: number;
   deposit: number;
   deposit_account_id: string | null;

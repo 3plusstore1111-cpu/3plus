@@ -48,6 +48,10 @@ export default function NewRepairClient({
   const [condition, setCondition] = useState("");
   const [servicePrice, setServicePrice] = useState(0);
   const [partsCost, setPartsCost] = useState(0);
+  /** مورد قطعة الغيار المشتراة وقتها بدون مخزون (اختياري) */
+  const [partsSupplierId, setPartsSupplierId] = useState("");
+  /** كاش أم آجل للمورد — لتكلفة القطع الإجمالية */
+  const [partsPayStatus, setPartsPayStatus] = useState<"paid" | "credit">("paid");
   const [labourCost, setLabourCost] = useState(0);
   const [deposit, setDeposit] = useState(0);
   const [depositAccountId, setDepositAccountId] = useState(
@@ -137,6 +141,8 @@ export default function NewRepairClient({
           device_condition: condition.trim() || null,
           service_price: servicePrice,
           parts_cost: partsCost,
+          parts_supplier_id: partsSupplierId || null,
+          parts_pay_status: partsPayStatus,
           labour_cost: labourCost,
           deposit,
           deposit_account_id: depositAccountId || null,
@@ -323,6 +329,34 @@ export default function NewRepairClient({
                   value={deposit || ""}
                   onChange={(e) => setDeposit(Number(e.target.value) || 0)}
                 />
+              </Field>
+            </div>
+            <div className="grid grid-cols-2 gap-3">
+              {suppliers.length > 0 && (
+                <Field label={t("supplier")}>
+                  <select
+                    value={partsSupplierId}
+                    onChange={(e) => setPartsSupplierId(e.target.value)}
+                  >
+                    <option value="">{t("no_supplier")}</option>
+                    {suppliers.map((s) => (
+                      <option key={s.id} value={s.id}>
+                        {s.name}
+                      </option>
+                    ))}
+                  </select>
+                </Field>
+              )}
+              <Field label={t("part_pay_method")}>
+                <select
+                  value={partsPayStatus}
+                  onChange={(e) =>
+                    setPartsPayStatus(e.target.value as "paid" | "credit")
+                  }
+                >
+                  <option value="paid">{t("part_cash")}</option>
+                  <option value="credit">{t("part_credit")}</option>
+                </select>
               </Field>
             </div>
             <Field label={t("deposit_account")}>

@@ -87,6 +87,14 @@ export default function RepairDetailClient({
     .filter((p) => (p.pay_status ?? "paid") === "credit")
     .reduce((s, p) => s + Number(p.cost) * p.qty, 0);
 
+  // المستحق للمورد من تكلفة القطع الإجمالية (قطع بدون مخزون):
+  // يُحسب فقط عندما لا توجد صفوف قطع لهذه الصيانة، حتى لا تُحسب
+  // تكلفة قطع المخزون مرتين (هي تُعرض في سطرها الخاص أعلاه).
+  const aggregateCredit =
+    (repair.parts_pay_status ?? "paid") === "credit" && parts.length === 0
+      ? Number(repair.parts_cost)
+      : 0;
+
   const [optStatus, setOptStatus] = useOptimistic(
     repair.status,
     (_s: RepairStatus, next: RepairStatus) => next,
@@ -162,8 +170,29 @@ export default function RepairDetailClient({
       alert(t("error_generic"));
       return;
     }
-    if (kind === "parts") setPartsPaid(true);
-    else setLabourPaid(true);
+    if (kind === "parts") {
+      setPartsPaid(true);
+      // دفع تكلفة القطع يعني "دفعت للمورد": تُغلق كل آجلات المورد
+      // لهذه الصيانة (الإجمالي + قطع المخزون الآجلة) كعلامة فقط —
+      // القيد المالي هو حركة parts نفسها، حتى لا تُحسب مرتين.
+      await supabase
+        .from("repairs")
+        .update({ parts_pay_status: "paid" })
+        .eq("id", repair.id);
+      await supabase
+        .from("repair_parts")
+        .update({ pay_status: "paid" })
+        .eq("repair_id", repair.id)
+        .eq("pay_status", "credit");
+      setRepair((r) => ({ ...r, parts_pay_status: "paid" }));
+      setParts((p) =>
+        p.map((x) =>
+          x.pay_status === "credit"
+            ? { ...x, pay_status: "paid" as const }
+            : x,
+        ),
+      );
+    } else setLabourPaid(true);
     setMsg(t("cost_paid"));
     router.refresh();
   }
@@ -237,6 +266,23 @@ export default function RepairDetailClient({
     setParts((p) =>
       p.map((x) => (x.id === part.id ? { ...x, pay_status: "paid" } : x)),
     );
+    setMsg(t("cost_paid"));
+    router.refresh();
+  }
+
+  // تسوية إجمالي المورد (تكلفة القطع بدون مخزون): يقلب parts_pay_status
+  // إلى "مدفوعة" فقط، بلا أي قيد مالي — مثل زر تسوية القطعة.
+  async function settleAggregate() {
+    const supabase = createClient();
+    const { error } = await supabase
+      .from("repairs")
+      .update({ parts_pay_status: "paid" })
+      .eq("id", repair.id);
+    if (error) {
+      alert(t("error_generic"));
+      return;
+    }
+    setRepair((r) => ({ ...r, parts_pay_status: "paid" }));
     setMsg(t("cost_paid"));
     router.refresh();
   }
@@ -341,6 +387,27 @@ export default function RepairDetailClient({
           <span className="text-slate-400">{t("parts_cost")}</span>
           <b>{fmtMoney(repair.parts_cost)}</b>
         </div>
+        {((repair.parts_pay_status ?? "paid") === "credit" ||
+          repair.parts_supplier_id) && (
+          <div className="flex justify-between">
+            <span className="text-slate-400">{t("supplier")}</span>
+            <b>
+              {repair.parts_supplier_id
+                ? (suppliers.find((s) => s.id === repair.parts_supplier_id)
+                    ?.name ?? "—")
+                : "—"}{" "}
+              {(repair.parts_pay_status ?? "paid") === "credit" ? (
+                <span className="rounded-full bg-amber-500/15 px-2 py-0.5 text-xs font-bold text-amber-300">
+                  {t("part_credit")} — {t("part_credit_due")}
+                </span>
+              ) : (
+                <span className="rounded-full bg-emerald-500/15 px-2 py-0.5 text-xs font-bold text-emerald-300">
+                  {t("part_cash")} ✓ {t("part_paid")}
+                </span>
+              )}
+            </b>
+          </div>
+        )}
         <div className="flex justify-between">
           <span className="text-slate-400">{t("labour_cost")}</span>
           <b>{fmtMoney(repair.labour_cost)}</b>
@@ -438,6 +505,23 @@ export default function RepairDetailClient({
           <div className="flex justify-between rounded-xl bg-amber-500/10 px-3 py-2 text-sm">
             <span className="text-amber-300">{t("supplier_credit_total")}</span>
             <b className="text-amber-300">{fmtMoney(supplierCreditTotal)}</b>
+          </div>
+        )}
+        {aggregateCredit > 0 && (
+          <div className="space-y-1">
+            <div className="flex justify-between rounded-xl bg-amber-500/10 px-3 py-2 text-sm">
+              <span className="text-amber-300">
+                {t("supplier_credit_total_nostock")}
+              </span>
+              <b className="text-amber-300">{fmtMoney(aggregateCredit)}</b>
+            </div>
+            <Btn
+              variant="ghost"
+              className="w-full py-1.5 text-xs"
+              onClick={settleAggregate}
+            >
+              {t("pay_supplier")}
+            </Btn>
           </div>
         )}
         {parts.length === 0 ? (
