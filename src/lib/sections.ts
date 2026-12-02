@@ -17,6 +17,7 @@ export const SHOP_SECTIONS: ShopSection[] = [
   { id: "log", key: "maintenance_log" },
   { id: "customers", key: "customer_log" },
   { id: "inventory", key: "inventory" },
+  { id: "suppliers", key: "suppliers" },
   { id: "due", key: "due_alerts" },
   { id: "returns", key: "returns_losses" },
   { id: "qr", key: "qr_tracking" },

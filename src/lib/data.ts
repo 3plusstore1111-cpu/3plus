@@ -9,6 +9,7 @@ import type {
   RepairPart,
   Shop,
   Subscription,
+  Supplier,
   Ticket,
   Transaction,
 } from "./types";
@@ -188,6 +189,16 @@ export async function listInventory(shopId: string): Promise<InventoryItem[]> {
     .eq("shop_id", shopId)
     .order("name", { ascending: true });
   return (data as InventoryItem[]) ?? [];
+}
+
+export async function listSuppliers(shopId: string): Promise<Supplier[]> {
+  const supabase = await createClient();
+  const { data } = await supabase
+    .from("suppliers")
+    .select("*")
+    .eq("shop_id", shopId)
+    .order("name", { ascending: true });
+  return (data as Supplier[]) ?? [];
 }
 
 export async function listTickets(shopId?: string): Promise<Ticket[]> {

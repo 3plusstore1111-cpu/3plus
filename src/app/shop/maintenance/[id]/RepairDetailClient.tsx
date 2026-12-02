@@ -75,7 +75,13 @@ export default function RepairDetailClient({
   const [partCost, setPartCost] = useState(0);
   const [partSale, setPartSale] = useState(0);
   const [partQty, setPartQty] = useState(1);
+  const [partPayStatus, setPartPayStatus] = useState<"paid" | "credit">("paid");
   const [msg, setMsg] = useState("");
+
+  // إجمالي المستحق للمورد من القطع الآجلة (تكلفة × كمية) — عرض فقط، بلا أي قيد مالي
+  const supplierCreditTotal = parts
+    .filter((p) => (p.pay_status ?? "paid") === "credit")
+    .reduce((s, p) => s + Number(p.cost) * p.qty, 0);
 
   const [optStatus, setOptStatus] = useOptimistic(
     repair.status,
@@ -178,6 +184,7 @@ export default function RepairDetailClient({
         cost,
         sale_price: sale,
         qty: partQty,
+        pay_status: partPayStatus,
       })
       .select()
       .single();
@@ -204,6 +211,27 @@ export default function RepairDetailClient({
     setPartCost(0);
     setPartSale(0);
     setPartQty(1);
+    setPartPayStatus("paid");
+    router.refresh();
+  }
+
+  // تسوية مع المورد: يقلب حالة القطعة الآجلة إلى "مدفوعة" فقط.
+  // لا يُدخل أي قيد مالي — المبلغ يخرج مرة واحدة عبر زر "دفع تكلفة
+  // القطع" الموجود أصلًا، حتى لا يُحسب مرتين في التقفيل والأرباح.
+  async function settlePart(part: RepairPart) {
+    const supabase = createClient();
+    const { error } = await supabase
+      .from("repair_parts")
+      .update({ pay_status: "paid" })
+      .eq("id", part.id);
+    if (error) {
+      alert(t("error_generic"));
+      return;
+    }
+    setParts((p) =>
+      p.map((x) => (x.id === part.id ? { ...x, pay_status: "paid" } : x)),
+    );
+    setMsg(t("cost_paid"));
     router.refresh();
   }
 
@@ -400,27 +428,56 @@ export default function RepairDetailClient({
             + {t("add_part")}
           </Btn>
         </div>
+        {supplierCreditTotal > 0 && (
+          <div className="flex justify-between rounded-xl bg-amber-500/10 px-3 py-2 text-sm">
+            <span className="text-amber-300">{t("supplier_credit_total")}</span>
+            <b className="text-amber-300">{fmtMoney(supplierCreditTotal)}</b>
+          </div>
+        )}
         {parts.length === 0 ? (
           <p className="text-sm text-slate-400">{t("no_parts")}</p>
         ) : (
-          parts.map((p) => (
-            <div
-              key={p.id}
-              className="flex items-center justify-between gap-2 rounded-xl border border-line bg-navy2 p-2 text-sm"
-            >
-              <div>
-                <div className="font-bold">
-                  {p.name} × {p.qty}
+          parts.map((p) => {
+            const isCredit = (p.pay_status ?? "paid") === "credit";
+            return (
+              <div
+                key={p.id}
+                className="space-y-1 rounded-xl border border-line bg-navy2 p-2 text-sm"
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <div className="font-bold">
+                    {p.name} × {p.qty}
+                  </div>
+                  <Btn variant="danger" onClick={() => removePart(p)}>
+                    {t("remove")}
+                  </Btn>
                 </div>
-                <div className="text-xs text-slate-400">
-                  {fmtMoney(p.cost)} • {fmtMoney(p.sale_price * p.qty)}
+                <div className="flex items-center justify-between gap-2">
+                  <div className="text-xs text-slate-400">
+                    {fmtMoney(p.cost)} • {fmtMoney(p.sale_price * p.qty)}
+                  </div>
+                  {isCredit ? (
+                    <span className="rounded-full bg-amber-500/15 px-2 py-0.5 text-xs font-bold text-amber-300">
+                      {t("part_credit")} — {t("part_credit_due")}
+                    </span>
+                  ) : (
+                    <span className="rounded-full bg-emerald-500/15 px-2 py-0.5 text-xs font-bold text-emerald-300">
+                      {t("part_cash")} ✓ {t("part_paid")}
+                    </span>
+                  )}
                 </div>
+                {isCredit && (
+                  <Btn
+                    variant="ghost"
+                    className="w-full py-1.5 text-xs"
+                    onClick={() => settlePart(p)}
+                  >
+                    {t("pay_supplier")}
+                  </Btn>
+                )}
               </div>
-              <Btn variant="danger" onClick={() => removePart(p)}>
-                {t("remove")}
-              </Btn>
-            </div>
-          ))
+            );
+          })
         )}
       </Card>
 
@@ -499,6 +556,17 @@ export default function RepairDetailClient({
                 value={partQty}
                 onChange={(e) => setPartQty(Number(e.target.value) || 1)}
               />
+            </Field>
+            <Field label={t("part_pay_method")}>
+              <select
+                value={partPayStatus}
+                onChange={(e) =>
+                  setPartPayStatus(e.target.value as "paid" | "credit")
+                }
+              >
+                <option value="paid">{t("part_cash")}</option>
+                <option value="credit">{t("part_credit")}</option>
+              </select>
             </Field>
             <Btn className="w-full" onClick={addPart}>
               {t("add")}

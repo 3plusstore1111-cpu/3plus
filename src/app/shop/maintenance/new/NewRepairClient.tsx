@@ -12,6 +12,8 @@ import Receipt from "@/components/Receipt";
 interface PickedItem {
   item: InventoryItem;
   qty: number;
+  /** 'paid' = كاش، 'credit' = آجل للمورد */
+  pay_status: "paid" | "credit";
 }
 
 const WARRANTY_OPTIONS = [0, 1, 3, 6, 12];
@@ -75,9 +77,15 @@ export default function NewRepairClient({
         setError(t("insufficient_stock"));
         return prev;
       }
-      return [...prev, { item, qty: 1 }];
+      return [...prev, { item, qty: 1, pay_status: "paid" }];
     });
     setPartsCost((c) => c + Number(item.cost_price));
+  }
+
+  function setPickedPayStatus(id: string, pay_status: "paid" | "credit") {
+    setPicked((prev) =>
+      prev.map((p) => (p.item.id === id ? { ...p, pay_status } : p)),
+    );
   }
 
   function setPickedQty(id: string, qty: number) {
@@ -151,6 +159,7 @@ export default function NewRepairClient({
             cost: p.item.cost_price,
             sale_price: p.item.sale_price,
             qty: p.qty,
+            pay_status: p.pay_status,
           })
           .select()
           .single();
@@ -372,16 +381,32 @@ export default function NewRepairClient({
                           </div>
                         </div>
                         {p ? (
-                          <input
-                            type="number"
-                            min={0}
-                            max={item.quantity}
-                            value={p.qty}
-                            onChange={(e) =>
-                              setPickedQty(item.id, Number(e.target.value) || 0)
-                            }
-                            className="w-20 text-center"
-                          />
+                          <div className="flex shrink-0 flex-col items-end gap-1">
+                            <input
+                              type="number"
+                              min={0}
+                              max={item.quantity}
+                              value={p.qty}
+                              onChange={(e) =>
+                                setPickedQty(item.id, Number(e.target.value) || 0)
+                              }
+                              className="w-20 text-center"
+                            />
+                            <select
+                              value={p.pay_status}
+                              onChange={(e) =>
+                                setPickedPayStatus(
+                                  item.id,
+                                  e.target.value as "paid" | "credit",
+                                )
+                              }
+                              className="w-24 py-1 text-center text-xs"
+                              aria-label={t("part_pay_method")}
+                            >
+                              <option value="paid">{t("part_cash")}</option>
+                              <option value="credit">{t("part_credit")}</option>
+                            </select>
+                          </div>
                         ) : (
                           <Btn
                             variant="ghost"

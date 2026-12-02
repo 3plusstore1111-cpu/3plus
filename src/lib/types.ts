@@ -71,6 +71,19 @@ export interface RepairPart {
   cost: number;
   sale_price: number;
   qty: number;
+  /** 'paid' = كاش/مدفوعة للمورد، 'credit' = آجل/مستحقة للمورد */
+  pay_status: "paid" | "credit";
+  /** المورد الذي جاءت منه القطعة (اختياري) */
+  supplier_id: string | null;
+}
+
+export interface Supplier {
+  id: string;
+  shop_id: string;
+  name: string;
+  phone: string | null;
+  notes: string | null;
+  created_at: string;
 }
 
 export interface CashAccount {
@@ -183,6 +196,7 @@ export const FEATURE_KEYS = [
   "qr_tracking",
   "analytics",
   "customers_broadcast",
+  "suppliers",
 ] as const;
 
 export type FeatureKey = (typeof FEATURE_KEYS)[number];
@@ -202,4 +216,5 @@ export const FEATURE_LABELS: Record<FeatureKey, { ar: string; en: string }> = {
   qr_tracking: { ar: "تتبع الصيانة بالـ QR", en: "QR repair tracking" },
   analytics: { ar: "أكثر الأجهزة والقطع", en: "Top devices & parts" },
   customers_broadcast: { ar: "العملاء والرسائل الجماعية", en: "Customers & bulk messages" },
+  suppliers: { ar: "الموردون", en: "Suppliers" },
 };
