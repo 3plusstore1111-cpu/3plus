@@ -210,12 +210,12 @@ export default function SettingsClient({
       <Card className="space-y-3">
         <h2 className="font-black text-gold">{t("receipt_settings")}</h2>
         <label className="flex items-center justify-between gap-2 text-sm font-bold">
-          <span>{t("receipt_printing")}</span>
+          <span className="min-w-0">{t("receipt_printing")}</span>
           <input
             type="checkbox"
             checked={receiptsOn}
             onChange={(e) => setReceiptsOn(e.target.checked)}
-            className="h-5 w-5 accent-[#f3c545]"
+            className="h-5 w-5 shrink-0 accent-[#f3c545]"
           />
         </label>
       </Card>
@@ -231,7 +231,7 @@ export default function SettingsClient({
             {logoUrl ? (
               <div className="flex items-center gap-3">
                 {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img src={logoUrl} alt={t("shop_logo")} className="h-16 w-16 rounded-full object-cover" />
+                <img src={logoUrl} alt={t("shop_logo")} className="h-16 w-16 shrink-0 rounded-full object-cover" />
                 <Btn variant="ghost" onClick={() => setLogoUrl(null)}>
                   {t("remove_logo")}
                 </Btn>
@@ -280,18 +280,18 @@ export default function SettingsClient({
       </Card>
 
       {staffLogEnabled && (
-        <Card className="flex items-center justify-between">
-          <span className="font-bold">{t("staff_log")}</span>
-          <Link href="/shop/settings/log" className="font-bold text-gold underline">
+        <Card className="flex items-center justify-between gap-2">
+          <span className="min-w-0 font-bold">{t("staff_log")}</span>
+          <Link href="/shop/settings/log" className="shrink-0 font-bold text-gold underline">
             {t("open_log")}
           </Link>
         </Card>
       )}
 
       {exportEnabled && (
-        <Card className="flex items-center justify-between">
-          <span className="font-bold">{t("export_reports")}</span>
-          <Btn variant="ghost" onClick={exportCsv}>
+        <Card className="flex items-center justify-between gap-2">
+          <span className="min-w-0 font-bold">{t("export_reports")}</span>
+          <Btn variant="ghost" onClick={exportCsv} className="shrink-0">
             {t("export_csv")}
           </Btn>
         </Card>

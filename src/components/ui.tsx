@@ -180,7 +180,7 @@ export function ShopHeader({ shopName }: { shopName?: string | null }) {
       <div className="mx-auto flex w-full max-w-2xl items-center justify-between px-3 py-2.5">
         <Link
           href="/shop/settings"
-          className="flex h-10 w-10 items-center justify-center rounded-full border border-gold/60 text-gold"
+          className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-gold/60 text-gold"
           aria-label={t("settings")}
         >
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
@@ -188,17 +188,17 @@ export function ShopHeader({ shopName }: { shopName?: string | null }) {
             <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.01a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51h.01a1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.01a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" />
           </svg>
         </Link>
-        <div className="text-center">
+        <div className="min-w-0 text-center">
           <div className="text-2xl font-black leading-none tracking-wide text-gold">
             3PLUS
           </div>
           {shopName && (
-            <div className="mt-0.5 text-[11px] text-slate-400">{shopName}</div>
+            <div className="mt-0.5 truncate text-[11px] text-slate-400">{shopName}</div>
           )}
         </div>
         <button
           onClick={() => setLang(lang === "ar" ? "en" : "ar")}
-          className="rounded-full border border-gold/60 px-3 py-2 text-xs font-bold text-gold"
+          className="shrink-0 rounded-full border border-gold/60 px-3 py-2 text-xs font-bold text-gold"
         >
           {lang === "ar" ? "EN / العربية" : "العربية / EN"}
         </button>
@@ -266,12 +266,12 @@ export function BottomNav() {
               key={item.href}
               href={item.href}
               className={cn(
-                "flex flex-col items-center gap-0.5 py-2.5 text-[11px] font-bold",
+                "flex min-w-0 flex-col items-center gap-0.5 overflow-hidden py-2.5 text-[11px] font-bold",
                 active ? "text-gold" : "text-slate-400",
               )}
             >
               {item.icon}
-              {t(item.key)}
+              <span className="truncate">{t(item.key)}</span>
             </Link>
           );
         })}

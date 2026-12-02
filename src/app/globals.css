@@ -16,6 +16,21 @@ html {
   background: #0b1220;
 }
 
+/* لا تمرير أفقي أبدًا: أي عنصر يفيض (مثلاً حقل وقت في WebKit على
+   iOS) لا يوسّع الصفحة ولا يخفي الترس أو شريط التنقل. clip لا ينشئ
+   حاوية تمرير فلا يكسر position: sticky الخاص بالهيدر. */
+html,
+body {
+  overflow-x: clip;
+}
+
+@supports not (overflow: clip) {
+  html,
+  body {
+    overflow-x: hidden;
+  }
+}
+
 body {
   background: #0b1220;
   color: #f1f5f9;
@@ -32,7 +47,15 @@ textarea {
   color: #f1f5f9;
   padding: 0.65rem 0.9rem;
   width: 100%;
+  min-width: 0;
   outline: none;
+}
+
+/* حقول الوقت/التاريخ في WebKit (iOS) لها عرض أدنى ضمني كبير؛
+   السماح لها بالانكماش داخل البطاقة بدل توسيع الصفحة. */
+input[type="time"],
+input[type="date"] {
+  min-width: 0;
 }
 
 input:focus,
