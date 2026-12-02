@@ -101,6 +101,12 @@ export default function Receipt({
               <span>{t("service_price")}:</span>
               <b>{fmtMoney(repair.service_price)}</b>
             </div>
+            {Number(repair.discount || 0) > 0 && (
+              <div className="flex justify-between">
+                <span>{t("discount")}:</span>
+                <b>− {fmtMoney(repair.discount)}</b>
+              </div>
+            )}
             <div className="flex justify-between">
               <span>{t("deposit")}:</span>
               <b>{fmtMoney(repair.deposit)}</b>

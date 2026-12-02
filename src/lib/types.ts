@@ -52,6 +52,8 @@ export interface Repair {
   fault_description: string;
   device_condition: string | null;
   service_price: number;
+  /** الخصم على سعر الصيانة — يقلّل ما يدفعه العميل والربح معًا */
+  discount: number;
   parts_cost: number;
   /** المورد الذي جاءت منه قطعة الغيار المشتراة وقتها بدون مخزون (اختياري) */
   parts_supplier_id: string | null;

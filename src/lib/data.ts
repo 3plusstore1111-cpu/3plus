@@ -1,4 +1,5 @@
 import { createClient } from "@/lib/supabase/server";
+import { profitOf, remainingOf } from "./utils";
 import type {
   ActivityLog,
   CashAccount,
@@ -416,20 +417,10 @@ export async function getShopStats(shopId: string): Promise<ShopStats> {
     .reduce((s, t) => s + Number(t.amount || 0), 0);
   const dueTotal = repairs
     .filter((r) => r.status !== "delivered" && r.status !== "cancelled")
-    .reduce(
-      (s, r) => s + Math.max(0, Number(r.service_price) - Number(r.deposit)),
-      0,
-    );
+    .reduce((s, r) => s + remainingOf(r), 0);
   const totalProfit = repairs
     .filter((r) => r.status === "delivered")
-    .reduce(
-      (s, r) =>
-        s +
-        (Number(r.service_price) -
-          Number(r.parts_cost) -
-          Number(r.labour_cost)),
-      0,
-    );
+    .reduce((s, r) => s + profitOf(r), 0);
   return {
     totalRepairs: repairs.length,
     inShop,

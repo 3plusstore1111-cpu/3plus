@@ -745,3 +745,17 @@ alter table public.repairs
 alter table public.repairs
   add column if not exists parts_pay_status text not null default 'paid'
   check (parts_pay_status in ('paid', 'credit'));
+
+-- ============================================================
+-- 0009_repair_discount.sql — خصم على الصيانة
+-- ============================================================
+-- لماذا: أحيانًا يعطي المحل للعميل خصمًا على سعر الصيانة
+-- (مفاصلة أو عرض). الخصم يقلّل ما يدفعه العميل والربح معًا:
+-- - السعر الفعلي الذي يدفعه العميل = service_price − discount
+-- - المتبقي = (service_price − discount) − deposit
+-- - الربح = (service_price − discount) − parts_cost − labour_cost
+-- الصفوف القديمة خصمها 0 افتراضيًا حتى لا يتغيّر أي حساب.
+-- ============================================================
+
+alter table public.repairs
+  add column if not exists discount numeric not null default 0;

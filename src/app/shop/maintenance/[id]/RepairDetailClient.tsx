@@ -383,6 +383,12 @@ export default function RepairDetailClient({
           <span className="text-slate-400">{t("service_price")}</span>
           <b>{fmtMoney(repair.service_price)}</b>
         </div>
+        {Number(repair.discount || 0) > 0 && (
+          <div className="flex justify-between">
+            <span className="text-slate-400">{t("discount")}</span>
+            <b className="text-emerald-300">− {fmtMoney(repair.discount)}</b>
+          </div>
+        )}
         <div className="flex justify-between">
           <span className="text-slate-400">{t("parts_cost")}</span>
           <b>{fmtMoney(repair.parts_cost)}</b>

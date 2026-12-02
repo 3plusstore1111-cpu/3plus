@@ -12,25 +12,33 @@ export function fmtMoney(n: number | null | undefined): string {
   return `${v.toLocaleString("ar-EG", { maximumFractionDigits: 2 })} ج.م`;
 }
 
-/** صافي الربح = سعر الخدمة − تكلفة القطع − تكلفة الشغل */
+/** صافي الربح = (سعر الخدمة − الخصم) − تكلفة القطع − تكلفة الشغل */
 export function profitOf(r: {
   service_price: number;
+  discount?: number;
   parts_cost: number;
   labour_cost: number;
 }): number {
   return (
     Number(r.service_price || 0) -
+    Number(r.discount || 0) -
     Number(r.parts_cost || 0) -
     Number(r.labour_cost || 0)
   );
 }
 
-/** المتبقي على العميل = سعر الخدمة − العربون */
+/** المتبقي على العميل = (سعر الخدمة − الخصم) − العربون */
 export function remainingOf(r: {
   service_price: number;
+  discount?: number;
   deposit: number;
 }): number {
-  return Math.max(0, Number(r.service_price || 0) - Number(r.deposit || 0));
+  return Math.max(
+    0,
+    Number(r.service_price || 0) -
+      Number(r.discount || 0) -
+      Number(r.deposit || 0),
+  );
 }
 
 /** توحيد رقم الهاتف للصيغة الدولية (مصر: 01xxxxxxxxx ← +20...) */

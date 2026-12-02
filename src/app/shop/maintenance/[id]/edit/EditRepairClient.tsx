@@ -34,6 +34,7 @@ export default function EditRepairClient({
   const [fault, setFault] = useState(repair.fault_description);
   const [condition, setCondition] = useState(repair.device_condition ?? "");
   const [servicePrice, setServicePrice] = useState(Number(repair.service_price));
+  const [discount, setDiscount] = useState(Number(repair.discount ?? 0));
   const [partsCost, setPartsCost] = useState(Number(repair.parts_cost));
   const [partsSupplierId, setPartsSupplierId] = useState(
     repair.parts_supplier_id ?? "",
@@ -64,6 +65,7 @@ export default function EditRepairClient({
         fault_description: fault.trim(),
         device_condition: condition.trim() || null,
         service_price: servicePrice,
+        discount,
         parts_cost: partsCost,
         parts_supplier_id: partsSupplierId || null,
         parts_pay_status: partsPayStatus,
@@ -129,6 +131,9 @@ export default function EditRepairClient({
           <Field label={t("deposit")}>
             <input type="number" min={0} value={deposit || ""} onChange={(e) => setDeposit(Number(e.target.value) || 0)} />
           </Field>
+          <Field label={t("discount")}>
+            <input type="number" min={0} value={discount || ""} onChange={(e) => setDiscount(Number(e.target.value) || 0)} />
+          </Field>
           <Field label={t("parts_cost")}>
             <input type="number" min={0} value={partsCost || ""} onChange={(e) => setPartsCost(Number(e.target.value) || 0)} />
           </Field>
@@ -181,8 +186,8 @@ export default function EditRepairClient({
           </select>
         </Field>
         <div className="flex justify-between rounded-xl bg-navy2 p-3 text-sm">
-          <span>{t("profit")}: <b className="text-gold">{fmtMoney(profitOf({ service_price: servicePrice, parts_cost: partsCost, labour_cost: labourCost }))}</b></span>
-          <span>{t("remaining")}: <b>{fmtMoney(remainingOf({ service_price: servicePrice, deposit }))}</b></span>
+          <span>{t("profit")}: <b className="text-gold">{fmtMoney(profitOf({ service_price: servicePrice, discount, parts_cost: partsCost, labour_cost: labourCost }))}</b></span>
+          <span>{t("remaining")}: <b>{fmtMoney(remainingOf({ service_price: servicePrice, discount, deposit }))}</b></span>
         </div>
         <Btn className="w-full" onClick={save} disabled={saving}>
           {saving ? t("saving") : t("save")}

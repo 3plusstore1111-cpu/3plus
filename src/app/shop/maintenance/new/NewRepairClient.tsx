@@ -47,6 +47,7 @@ export default function NewRepairClient({
   const [fault, setFault] = useState("");
   const [condition, setCondition] = useState("");
   const [servicePrice, setServicePrice] = useState(0);
+  const [discount, setDiscount] = useState(0);
   const [partsCost, setPartsCost] = useState(0);
   /** مورد قطعة الغيار المشتراة وقتها بدون مخزون (اختياري) */
   const [partsSupplierId, setPartsSupplierId] = useState("");
@@ -113,8 +114,8 @@ export default function NewRepairClient({
     );
   }
 
-  const profit = profitOf({ service_price: servicePrice, parts_cost: partsCost, labour_cost: labourCost });
-  const remaining = remainingOf({ service_price: servicePrice, deposit });
+  const profit = profitOf({ service_price: servicePrice, discount, parts_cost: partsCost, labour_cost: labourCost });
+  const remaining = remainingOf({ service_price: servicePrice, discount, deposit });
 
   async function save() {
     setError("");
@@ -139,6 +140,7 @@ export default function NewRepairClient({
           fault_description: fault.trim(),
           device_condition: condition.trim() || null,
           service_price: servicePrice,
+          discount,
           parts_cost: partsCost,
           parts_supplier_id: partsSupplierId || null,
           parts_pay_status: partsPayStatus,
@@ -309,6 +311,14 @@ export default function NewRepairClient({
                   min={0}
                   value={deposit || ""}
                   onChange={(e) => setDeposit(Number(e.target.value) || 0)}
+                />
+              </Field>
+              <Field label={t("discount")}>
+                <input
+                  type="number"
+                  min={0}
+                  value={discount || ""}
+                  onChange={(e) => setDiscount(Number(e.target.value) || 0)}
                 />
               </Field>
               <Field label={t("parts_cost")}>

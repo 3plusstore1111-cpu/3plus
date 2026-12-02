@@ -40,7 +40,10 @@ export default function ProfitsClient({
     [closings, month],
   );
 
-  const revenue = monthRepairs.reduce((s, r) => s + Number(r.service_price), 0);
+  const revenue = monthRepairs.reduce(
+    (s, r) => s + Number(r.service_price) - Number(r.discount || 0),
+    0,
+  );
   const costs = monthRepairs.reduce(
     (s, r) => s + Number(r.parts_cost) + Number(r.labour_cost),
     0,
