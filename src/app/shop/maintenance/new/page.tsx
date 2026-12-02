@@ -1,4 +1,4 @@
-import { listCashAccounts, listInventory } from "@/lib/data";
+import { listCashAccounts, listInventory, listSuppliers } from "@/lib/data";
 import { featureOn, getShopContext } from "@/lib/shop-context";
 import NewRepairClient from "./NewRepairClient";
 
@@ -11,11 +11,13 @@ export default async function NewMaintenancePage() {
   const inventory = featureOn(shop, "inventory")
     ? await listInventory(shop.id)
     : [];
+  const suppliers = await listSuppliers(shop.id);
   return (
     <NewRepairClient
       shop={shop}
       accounts={accounts}
       inventory={inventory}
+      suppliers={suppliers}
       inventoryEnabled={featureOn(shop, "inventory")}
     />
   );

@@ -12,16 +12,21 @@ export default function FeaturesClient({ shops }: { shops: Shop[] }) {
   const { t, lang } = useLang();
   const router = useRouter();
   const [shopId, setShopId] = useState(shops[0]?.id ?? "");
-  const [features, setFeatures] = useState<Record<string, boolean>>(
-    shops[0]?.features ?? {},
-  );
+  // الموردون مفعّلون افتراضيًا: الغائب يُحسب مفعّلًا حتى يوقفه المالك صراحةً.
+  const [features, setFeatures] = useState<Record<string, boolean>>({
+    suppliers: true,
+    ...(shops[0]?.features ?? {}),
+  });
   const [error, setError] = useState("");
   const [msg, setMsg] = useState("");
   const [busy, setBusy] = useState(false);
 
   function pickShop(id: string) {
     setShopId(id);
-    setFeatures(shops.find((s) => s.id === id)?.features ?? {});
+    setFeatures({
+      suppliers: true,
+      ...(shops.find((s) => s.id === id)?.features ?? {}),
+    });
     setMsg("");
     setError("");
   }

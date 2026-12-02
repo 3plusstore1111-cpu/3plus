@@ -12,6 +12,9 @@ export default async function MorePage() {
       dueEnabled={featureOn(shop, "due_alerts")}
       qrEnabled={featureOn(shop, "qr_tracking")}
       customersEnabled={featureOn(shop, "customers_broadcast")}
+      // الموردون مفعّلون افتراضيًا لكل محل؛ المالك يستطيع إيقافهم من
+      // Control ← إدارة المميزات.
+      suppliersEnabled={shop?.features?.suppliers !== false}
     />
   );
 }

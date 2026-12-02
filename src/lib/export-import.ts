@@ -17,6 +17,7 @@ export const EXPORT_VERSION = 1 as const
 export const SHOP_TABLES = [
   'cash_accounts',
   'inventory_items',
+  'suppliers',
   'repairs',
   'repair_parts',
   'transactions',
@@ -33,6 +34,7 @@ export type ShopTableName = (typeof SHOP_TABLES)[number]
 const TABLES_WITH_SHOP_ID: ShopTableName[] = [
   'cash_accounts',
   'inventory_items',
+  'suppliers',
   'repairs',
   'transactions',
   'closings',
@@ -48,6 +50,7 @@ export interface ShopExport {
   shop: Record<string, unknown>
   cash_accounts: Record<string, unknown>[]
   inventory_items: Record<string, unknown>[]
+  suppliers: Record<string, unknown>[]
   repairs: Record<string, unknown>[]
   repair_parts: Record<string, unknown>[]
   transactions: Record<string, unknown>[]
@@ -99,10 +102,11 @@ export async function buildShopExport(
     throw new Error(`المحل غير موجود: ${shopId}`)
   }
 
-  const [cash_accounts, inventory_items, repairs, transactions, closings, tickets, subscriptions, activity_log, losses] =
+  const [cash_accounts, inventory_items, suppliers, repairs, transactions, closings, tickets, subscriptions, activity_log, losses] =
     await Promise.all([
       fetchShopRows(client, 'cash_accounts', shopId),
       fetchShopRows(client, 'inventory_items', shopId),
+      fetchShopRows(client, 'suppliers', shopId),
       fetchShopRows(client, 'repairs', shopId),
       fetchShopRows(client, 'transactions', shopId),
       fetchShopRows(client, 'closings', shopId),
@@ -133,6 +137,7 @@ export async function buildShopExport(
     shop: shop as Row,
     cash_accounts,
     inventory_items,
+    suppliers,
     repairs,
     repair_parts,
     transactions,

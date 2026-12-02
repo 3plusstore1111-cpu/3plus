@@ -59,6 +59,7 @@ export async function POST(request: Request) {
       "activity_log",
       "closings",
       "inventory_items",
+      "suppliers",
       "subscriptions",
       "repairs",
     ];

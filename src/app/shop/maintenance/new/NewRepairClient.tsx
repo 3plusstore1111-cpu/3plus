@@ -3,7 +3,7 @@
 import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useLang } from "@/lib/i18n";
-import type { CashAccount, InventoryItem, RepairPart, Shop } from "@/lib/types";
+import type { CashAccount, InventoryItem, RepairPart, Shop, Supplier } from "@/lib/types";
 import { cn, fmtMoney, genRepairCode, profitOf, remainingOf, waLink } from "@/lib/utils";
 import { createClient } from "@/lib/supabase/client";
 import { Btn, Card, Field } from "@/components/ui";
@@ -14,6 +14,8 @@ interface PickedItem {
   qty: number;
   /** 'paid' = كاش، 'credit' = آجل للمورد */
   pay_status: "paid" | "credit";
+  /** المورد الذي جاءت منه القطعة (اختياري) */
+  supplier_id: string | null;
 }
 
 const WARRANTY_OPTIONS = [0, 1, 3, 6, 12];
@@ -22,11 +24,13 @@ export default function NewRepairClient({
   shop,
   accounts,
   inventory,
+  suppliers,
   inventoryEnabled,
 }: {
   shop: Shop;
   accounts: CashAccount[];
   inventory: InventoryItem[];
+  suppliers: Supplier[];
   inventoryEnabled: boolean;
 }) {
   const { t, lang } = useLang();
@@ -77,7 +81,7 @@ export default function NewRepairClient({
         setError(t("insufficient_stock"));
         return prev;
       }
-      return [...prev, { item, qty: 1, pay_status: "paid" }];
+      return [...prev, { item, qty: 1, pay_status: "paid", supplier_id: null }];
     });
     setPartsCost((c) => c + Number(item.cost_price));
   }
@@ -85,6 +89,12 @@ export default function NewRepairClient({
   function setPickedPayStatus(id: string, pay_status: "paid" | "credit") {
     setPicked((prev) =>
       prev.map((p) => (p.item.id === id ? { ...p, pay_status } : p)),
+    );
+  }
+
+  function setPickedSupplier(id: string, supplier_id: string | null) {
+    setPicked((prev) =>
+      prev.map((p) => (p.item.id === id ? { ...p, supplier_id } : p)),
     );
   }
 
@@ -160,6 +170,7 @@ export default function NewRepairClient({
             sale_price: p.item.sale_price,
             qty: p.qty,
             pay_status: p.pay_status,
+            supplier_id: p.supplier_id,
           })
           .select()
           .single();
@@ -406,6 +417,26 @@ export default function NewRepairClient({
                               <option value="paid">{t("part_cash")}</option>
                               <option value="credit">{t("part_credit")}</option>
                             </select>
+                            {suppliers.length > 0 && (
+                              <select
+                                value={p.supplier_id ?? ""}
+                                onChange={(e) =>
+                                  setPickedSupplier(
+                                    item.id,
+                                    e.target.value || null,
+                                  )
+                                }
+                                className="w-24 py-1 text-center text-xs"
+                                aria-label={t("supplier")}
+                              >
+                                <option value="">{t("no_supplier")}</option>
+                                {suppliers.map((s) => (
+                                  <option key={s.id} value={s.id}>
+                                    {s.name}
+                                  </option>
+                                ))}
+                              </select>
+                            )}
                           </div>
                         ) : (
                           <Btn

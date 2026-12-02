@@ -4,6 +4,7 @@ import {
   listCashAccounts,
   listInventory,
   listRepairParts,
+  listSuppliers,
 } from "@/lib/data";
 import { featureOn, getShopContext } from "@/lib/shop-context";
 import RepairDetailClient from "./RepairDetailClient";
@@ -20,10 +21,11 @@ export default async function RepairDetailPage({
   if (!shop) return null;
   const repair = await getRepair(shop.id, id);
   if (!repair) return null;
-  const [parts, accounts, inventory] = await Promise.all([
+  const [parts, accounts, inventory, suppliers] = await Promise.all([
     listRepairParts(id),
     listCashAccounts(shop.id),
     featureOn(shop, "inventory") ? listInventory(shop.id) : Promise.resolve([]),
+    listSuppliers(shop.id),
   ]);
   // دفع التكلفة مرة واحدة فقط: نستنتجها من وجود حركة parts/labour مرتبطة بالصيانة
   const supabase = await createClient();
@@ -42,6 +44,7 @@ export default async function RepairDetailPage({
       parts={parts}
       accounts={accounts}
       inventory={inventory}
+      suppliers={suppliers}
       partsPaid={partsPaid}
       labourPaid={labourPaid}
       receiptsEnabled={featureOn(shop, "receipts")}

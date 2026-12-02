@@ -11,6 +11,7 @@ import type {
   RepairPart,
   RepairStatus,
   Shop,
+  Supplier,
 } from "@/lib/types";
 import {
   fmtMoney,
@@ -40,6 +41,7 @@ export default function RepairDetailClient({
   parts: initialParts,
   accounts,
   inventory,
+  suppliers,
   partsPaid: partsPaidInitial,
   labourPaid: labourPaidInitial,
   receiptsEnabled,
@@ -52,6 +54,7 @@ export default function RepairDetailClient({
   parts: RepairPart[];
   accounts: CashAccount[];
   inventory: InventoryItem[];
+  suppliers: Supplier[];
   partsPaid: boolean;
   labourPaid: boolean;
   receiptsEnabled: boolean;
@@ -76,6 +79,7 @@ export default function RepairDetailClient({
   const [partSale, setPartSale] = useState(0);
   const [partQty, setPartQty] = useState(1);
   const [partPayStatus, setPartPayStatus] = useState<"paid" | "credit">("paid");
+  const [partSupplierId, setPartSupplierId] = useState("");
   const [msg, setMsg] = useState("");
 
   // إجمالي المستحق للمورد من القطع الآجلة (تكلفة × كمية) — عرض فقط، بلا أي قيد مالي
@@ -185,6 +189,7 @@ export default function RepairDetailClient({
         sale_price: sale,
         qty: partQty,
         pay_status: partPayStatus,
+        supplier_id: partSupplierId || null,
       })
       .select()
       .single();
@@ -212,6 +217,7 @@ export default function RepairDetailClient({
     setPartSale(0);
     setPartQty(1);
     setPartPayStatus("paid");
+    setPartSupplierId("");
     router.refresh();
   }
 
@@ -447,6 +453,13 @@ export default function RepairDetailClient({
                 <div className="flex items-center justify-between gap-2">
                   <div className="font-bold">
                     {p.name} × {p.qty}
+                    {p.supplier_id &&
+                      suppliers.find((s) => s.id === p.supplier_id) && (
+                        <div className="text-xs font-normal text-slate-400">
+                          {t("supplier")}:{" "}
+                          {suppliers.find((s) => s.id === p.supplier_id)?.name}
+                        </div>
+                      )}
                   </div>
                   <Btn variant="danger" onClick={() => removePart(p)}>
                     {t("remove")}
@@ -568,6 +581,21 @@ export default function RepairDetailClient({
                 <option value="credit">{t("part_credit")}</option>
               </select>
             </Field>
+            {suppliers.length > 0 && (
+              <Field label={t("supplier")}>
+                <select
+                  value={partSupplierId}
+                  onChange={(e) => setPartSupplierId(e.target.value)}
+                >
+                  <option value="">{t("no_supplier")}</option>
+                  {suppliers.map((s) => (
+                    <option key={s.id} value={s.id}>
+                      {s.name}
+                    </option>
+                  ))}
+                </select>
+              </Field>
+            )}
             <Btn className="w-full" onClick={addPart}>
               {t("add")}
             </Btn>
