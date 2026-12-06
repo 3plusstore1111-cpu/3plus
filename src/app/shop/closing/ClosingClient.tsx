@@ -51,31 +51,51 @@ export default function ClosingClient({
   const closingBalance = opening + collected - partsCost - labourCost - expenses - losses;
   const rolledOver = !todayClosing && !!prevClosing;
 
-  async function closeDay() {
-    if (!window.confirm(t("close_day_confirm"))) return;
+  /** احفظ سجل تقفيل اليوم برصيد افتتاحي معين — يُستدعى من زر التقفيل
+   *  ومن زر حفظ تعديل الرصيد الافتتاحي، فيُحفَظ التعديل فورًا في
+   *  قاعدة البيانات ولا يضيع عند مغادرة الصفحة أو تحديثها. */
+  async function saveClosing(openingValue: number) {
     setSaving(true);
     const supabase = createClient();
+    const net = collected - partsCost - labourCost - expenses - losses;
+    const closingBal = openingValue + net;
     const { error } = await supabase.from("closings").upsert(
       {
         shop_id: shopId,
         date,
-        opening_balance: opening,
+        opening_balance: openingValue,
         collected,
         parts_cost: partsCost,
         labour_cost: labourCost,
         expenses,
         losses,
-        net_profit: netProfit,
-        closing_balance: closingBalance,
+        net_profit: net,
+        closing_balance: closingBal,
       },
       { onConflict: "shop_id,date" },
     );
     setSaving(false);
     if (error) {
       alert(t("error_generic"));
-      return;
+      return false;
     }
+    return true;
+  }
+
+  async function closeDay() {
+    if (!window.confirm(t("close_day_confirm"))) return;
+    const ok = await saveClosing(opening);
+    if (!ok) return;
     setMsg(t("closing_saved"));
+    router.refresh();
+  }
+
+  async function saveOpening() {
+    const ok = await saveClosing(newOpening);
+    if (!ok) return;
+    setOpening(newOpening);
+    setEditOpen(false);
+    setMsg(t("opening_saved"));
     router.refresh();
   }
 
@@ -179,14 +199,8 @@ export default function ClosingClient({
                 onChange={(e) => setNewOpening(Number(e.target.value) || 0)}
               />
             </Field>
-            <Btn
-              className="w-full"
-              onClick={() => {
-                setOpening(newOpening);
-                setEditOpen(false);
-              }}
-            >
-              {t("save")}
+            <Btn className="w-full" onClick={saveOpening} disabled={saving}>
+              {saving ? t("saving") : t("save")}
             </Btn>
           </div>
         </Modal>

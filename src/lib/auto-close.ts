@@ -100,14 +100,19 @@ export interface ClosingDraft {
  * احسب مسودات التقفيل الناقصة لمحل واحد.
  * `existing`: صفوف closings الحالية. `txs`: كل حركات المحل.
  * `closingTime`: موعد التقفيل "HH:MM". `now`: اللحظة الحالية.
+ * ترجع `drafts`: أيام مستحقة بلا سجل (تُنشأ)، و`updates`: أيام لها
+ * سجل لكن مجاميعه قديمة (مثلًا سجل أُنشئ عند تعديل الرصيد الافتتاحي
+ * في منتصف اليوم ثم جاءت حركات بعده) — يُحدَّث مع الحفاظ على
+ * الرصيد الافتتاحي المحفوظ كما هو (قد يكون تعديلًا يدويًا).
  */
 export function computeMissingClosings(
   existing: Closing[],
   txs: Transaction[],
   closingTime: string,
   now = new Date(),
-): ClosingDraft[] {
-  if (!/^\d{2}:\d{2}$/.test(closingTime)) return [];
+): { drafts: ClosingDraft[]; updates: ClosingDraft[] } {
+  const empty = { drafts: [], updates: [] };
+  if (!/^\d{2}:\d{2}$/.test(closingTime)) return empty;
 
   const today = cairoToday(now);
   const nowTime = cairoTime(now);
@@ -121,10 +126,10 @@ export function computeMissingClosings(
     byDate.set(d, arr);
   }
   const txDates = [...byDate.keys()].sort();
-  if (txDates.length === 0) return [];
+  if (txDates.length === 0) return empty;
 
   const start = txDates[0];
-  if (start > lastCloseable) return [];
+  if (start > lastCloseable) return empty;
 
   const existingByDate = new Map(existing.map((c) => [c.date, c]));
 
@@ -136,47 +141,76 @@ export function computeMissingClosings(
     before.length > 0 ? Number(before[before.length - 1].closing_balance) : 0;
 
   const drafts: ClosingDraft[] = [];
+  const updates: ClosingDraft[] = [];
   let d = start;
   while (d <= lastCloseable) {
     const ex = existingByDate.get(d);
+    const dayTxs = byDate.get(d);
+    const s = dayTxs ? sumDay(dayTxs) : null;
     if (ex) {
-      running = Number(ex.closing_balance);
-    } else {
-      const dayTxs = byDate.get(d);
-      if (dayTxs && dayTxs.length > 0) {
-        const s = sumDay(dayTxs);
-        const net =
-          s.collected - s.partsCost - s.labourCost - s.expenses - s.losses;
-        const closingBalance = running + net;
-        drafts.push({
+      // سجل موجود: حدّث مجاميعه إن كانت قديمة، مع الحفاظ على
+      // الرصيد الافتتاحي المحفوظ (قد يكون تعديلًا يدويًا).
+      const storedOpening = Number(ex.opening_balance);
+      const net = s
+        ? s.collected - s.partsCost - s.labourCost - s.expenses - s.losses
+        : 0;
+      const closingBal = storedOpening + net;
+      const stale =
+        Number(ex.collected) !== (s?.collected ?? 0) ||
+        Number(ex.parts_cost) !== (s?.partsCost ?? 0) ||
+        Number(ex.labour_cost) !== (s?.labourCost ?? 0) ||
+        Number(ex.expenses) !== (s?.expenses ?? 0) ||
+        Number(ex.losses) !== (s?.losses ?? 0) ||
+        Number(ex.closing_balance) !== closingBal;
+      if (stale) {
+        updates.push({
           date: d,
-          opening_balance: running,
-          collected: s.collected,
-          parts_cost: s.partsCost,
-          labour_cost: s.labourCost,
-          expenses: s.expenses,
-          losses: s.losses,
+          opening_balance: storedOpening,
+          collected: s?.collected ?? 0,
+          parts_cost: s?.partsCost ?? 0,
+          labour_cost: s?.labourCost ?? 0,
+          expenses: s?.expenses ?? 0,
+          losses: s?.losses ?? 0,
           net_profit: net,
-          closing_balance: closingBalance,
+          closing_balance: closingBal,
         });
-        running = closingBalance;
       }
+      running = closingBal;
+    } else if (dayTxs && dayTxs.length > 0) {
+      const s2 = sumDay(dayTxs);
+      const net =
+        s2.collected - s2.partsCost - s2.labourCost - s2.expenses - s2.losses;
+      const closingBalance = running + net;
+      drafts.push({
+        date: d,
+        opening_balance: running,
+        collected: s2.collected,
+        parts_cost: s2.partsCost,
+        labour_cost: s2.labourCost,
+        expenses: s2.expenses,
+        losses: s2.losses,
+        net_profit: net,
+        closing_balance: closingBalance,
+      });
+      running = closingBalance;
     }
     d = addDays(d, 1);
   }
-  return drafts;
+  return { drafts, updates };
 }
 
 export interface AutoCloseShopResult {
   shop: string;
   closingTime: string;
   closed: string[];
+  updated: string[];
 }
 
 export interface AutoCloseResult {
   atCairo: string;
   shops: AutoCloseShopResult[];
   closedTotal: number;
+  updatedTotal: number;
 }
 
 /** شغّل التقفيل التلقائي لكل المحلات التي حددت موعد تقفيل */
@@ -191,6 +225,7 @@ export async function runAutoCloseForAllShops(
 
   const results: AutoCloseShopResult[] = [];
   let closedTotal = 0;
+  let updatedTotal = 0;
 
   for (const shop of (shops ?? []) as {
     id: string;
@@ -217,7 +252,7 @@ export async function runAutoCloseForAllShops(
     if (closingsError) throw new Error(closingsError.message);
     if (txsError) throw new Error(txsError.message);
 
-    const drafts = computeMissingClosings(
+    const { drafts, updates } = computeMissingClosings(
       (closings as Closing[]) ?? [],
       (txs as Transaction[]) ?? [],
       closingTime,
@@ -228,11 +263,19 @@ export async function runAutoCloseForAllShops(
         .upsert({ shop_id: shop.id, ...draft }, { onConflict: "shop_id,date" });
       if (error) throw new Error(error.message);
     }
+    for (const update of updates) {
+      const { error } = await admin
+        .from("closings")
+        .upsert({ shop_id: shop.id, ...update }, { onConflict: "shop_id,date" });
+      if (error) throw new Error(error.message);
+    }
     closedTotal += drafts.length;
+    updatedTotal += updates.length;
     results.push({
       shop: shop.name ?? shop.id,
       closingTime,
       closed: drafts.map((d) => d.date),
+      updated: updates.map((d) => d.date),
     });
   }
 
@@ -241,5 +284,6 @@ export async function runAutoCloseForAllShops(
     atCairo: `${cairoToday(now)} ${cairoTime(now)}`,
     shops: results,
     closedTotal,
+    updatedTotal,
   };
 }

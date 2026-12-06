@@ -1,4 +1,4 @@
-import { getTodayClosing, listCashAccounts, listClosings, listTransactions } from "@/lib/data";
+import { getTodayClosing, listCashAccounts, listClosings, listTransactionsForDate } from "@/lib/data";
 import { featureOn, getShopContext } from "@/lib/shop-context";
 import { todayISO } from "@/lib/utils";
 import ClosingClient from "./ClosingClient";
@@ -13,10 +13,10 @@ export default async function ClosingPage() {
     getTodayClosing(shop.id, today),
     listClosings(shop.id, 30),
     listCashAccounts(shop.id),
-    listTransactions(shop.id, 1000),
+    listTransactionsForDate(shop.id, today),
   ]);
   const prev = closings.find((c) => c.date < today) ?? null;
-  const todayTxs = txs.filter((x) => x.created_at.slice(0, 10) === today);
+  const todayTxs = txs;
   const sum = (type: string) =>
     todayTxs.filter((x) => x.type === type).reduce((s, x) => s + Number(x.amount || 0), 0);
   const collected = sum("income");

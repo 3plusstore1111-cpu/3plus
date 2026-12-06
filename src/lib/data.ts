@@ -154,6 +154,26 @@ export async function listTransactions(
   return (data as Transaction[]) ?? [];
 }
 
+/** حركات يوم واحد فقط (بتوقيت UTC، مثل todayISO) — أسرع من جلب كل
+ *  الحركات ثم تصفيتها، وتستخدمها صفحة التقفيل اليومي. */
+export async function listTransactionsForDate(
+  shopId: string,
+  date: string,
+): Promise<Transaction[]> {
+  const supabase = await createClient();
+  const start = `${date}T00:00:00Z`;
+  const end = new Date(`${date}T00:00:00Z`).getTime() + 86400000;
+  const endISO = new Date(end).toISOString();
+  const { data } = await supabase
+    .from("transactions")
+    .select("*")
+    .eq("shop_id", shopId)
+    .gte("created_at", start)
+    .lt("created_at", endISO)
+    .order("created_at", { ascending: false });
+  return (data as Transaction[]) ?? [];
+}
+
 export async function listClosings(
   shopId: string,
   limit = 30,
