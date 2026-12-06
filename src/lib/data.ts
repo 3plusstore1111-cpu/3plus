@@ -1,4 +1,5 @@
 import { createClient } from "@/lib/supabase/server";
+import { addDays, cairoDateOf } from "./auto-close";
 import { profitOf, remainingOf } from "./utils";
 import type {
   ActivityLog,
@@ -154,24 +155,27 @@ export async function listTransactions(
   return (data as Transaction[]) ?? [];
 }
 
-/** حركات يوم واحد فقط (بتوقيت UTC، مثل todayISO) — أسرع من جلب كل
- *  الحركات ثم تصفيتها، وتستخدمها صفحة التقفيل اليومي. */
-export async function listTransactionsForDate(
+/** حركات يوم واحد بتوقيت القاهرة — نفس تقسيم التقفيل التلقائي، حتى
+ *  تتطابق أرقام صفحة التقفيل مع سجل التقفيل المحفوظ. نجيب نافذة UTC
+ *  واسعة تغطي اليوم في الصيف (UTC+3) والشتاء (UTC+2) ثم نصفّي
+ *  بتاريخ القاهرة. */
+export async function listTransactionsForCairoDate(
   shopId: string,
   date: string,
 ): Promise<Transaction[]> {
   const supabase = await createClient();
-  const start = `${date}T00:00:00Z`;
-  const end = new Date(`${date}T00:00:00Z`).getTime() + 86400000;
-  const endISO = new Date(end).toISOString();
+  const prev = addDays(date, -1);
+  const next = addDays(date, 1);
   const { data } = await supabase
     .from("transactions")
     .select("*")
     .eq("shop_id", shopId)
-    .gte("created_at", start)
-    .lt("created_at", endISO)
+    .gte("created_at", `${prev}T20:00:00Z`)
+    .lt("created_at", `${next}T23:00:00Z`)
     .order("created_at", { ascending: false });
-  return (data as Transaction[]) ?? [];
+  return ((data as Transaction[]) ?? []).filter(
+    (x) => cairoDateOf(x.created_at) === date,
+  );
 }
 
 export async function listClosings(

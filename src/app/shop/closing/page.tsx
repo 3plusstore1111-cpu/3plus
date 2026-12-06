@@ -1,6 +1,6 @@
-import { getTodayClosing, listCashAccounts, listClosings, listTransactionsForDate } from "@/lib/data";
+import { cairoToday } from "@/lib/auto-close";
+import { getTodayClosing, listCashAccounts, listClosings, listTransactionsForCairoDate } from "@/lib/data";
 import { featureOn, getShopContext } from "@/lib/shop-context";
-import { todayISO } from "@/lib/utils";
 import ClosingClient from "./ClosingClient";
 
 export const dynamic = "force-dynamic";
@@ -8,12 +8,14 @@ export const dynamic = "force-dynamic";
 export default async function ClosingPage() {
   const { shop } = await getShopContext();
   if (!shop) return null;
-  const today = todayISO();
+  // اليوم بتوقيت القاهرة — مثل التقفيل التلقائي تمامًا، حتى لا تختلف
+  // أرقام الصفحة عن سجل التقفيل المحفوظ ولا يتأخر ترحيل الرصيد.
+  const today = cairoToday(new Date());
   const [todayClosing, closings, accounts, txs] = await Promise.all([
     getTodayClosing(shop.id, today),
     listClosings(shop.id, 30),
     listCashAccounts(shop.id),
-    listTransactionsForDate(shop.id, today),
+    listTransactionsForCairoDate(shop.id, today),
   ]);
   const prev = closings.find((c) => c.date < today) ?? null;
   const todayTxs = txs;
