@@ -127,6 +127,112 @@ export default function RepairDetailClient({
     router.refresh();
   }
 
+  // تسليم الجهاز بضغطة واحدة: تحصيل المتبقي (إن وُجد) + دفع تكلفة
+  // القطع والشغل (إن لم تُدفعا) + تغيير الحالة إلى "تم التسليم".
+  // كل خطوة محمية بشرطها حتى لا يُحسب أي مبلغ مرتين.
+  async function deliverDevice() {
+    const remaining = remainingOf(repair);
+    const partsCost = Number(repair.parts_cost);
+    const labourCost = Number(repair.labour_cost);
+    const lines = [t("deliver_confirm")];
+    if (remaining > 0)
+      lines.push(`${t("collect_payment")}: ${fmtMoney(remaining)}`);
+    if (partsCost > 0 && !partsPaid)
+      lines.push(`${t("pay_parts")}: ${fmtMoney(partsCost)}`);
+    if (labourCost > 0 && !labourPaid)
+      lines.push(`${t("pay_labour")}: ${fmtMoney(labourCost)}`);
+    if (!window.confirm(lines.join("\n"))) return;
+    const supabase = createClient();
+    const newDeposit = Number(repair.deposit) + remaining;
+    // 1) تحصيل المتبقي من العميل
+    if (remaining > 0) {
+      const { error } = await supabase.from("transactions").insert({
+        shop_id: shop.id,
+        cash_account_id: defaultAccount,
+        type: "income",
+        amount: remaining,
+        description: `${t("collect_payment")} — ${repair.code}`,
+        repair_id: repair.id,
+      });
+      if (error) {
+        alert(t("error_generic"));
+        return;
+      }
+    }
+    // 2) دفع تكلفة القطع (مرة واحدة فقط) + إغلاق آجلات المورد
+    if (partsCost > 0 && !partsPaid) {
+      const { error } = await supabase.from("transactions").insert({
+        shop_id: shop.id,
+        cash_account_id: defaultAccount,
+        type: "parts",
+        amount: partsCost,
+        description: `${t("pay_parts")} — ${repair.code}`,
+        repair_id: repair.id,
+      });
+      if (error) {
+        alert(t("error_generic"));
+        return;
+      }
+      await supabase
+        .from("repairs")
+        .update({ parts_pay_status: "paid" })
+        .eq("id", repair.id);
+      await supabase
+        .from("repair_parts")
+        .update({ pay_status: "paid" })
+        .eq("repair_id", repair.id)
+        .eq("pay_status", "credit");
+    }
+    // 3) دفع تكلفة الشغل (مرة واحدة فقط)
+    if (labourCost > 0 && !labourPaid) {
+      const { error } = await supabase.from("transactions").insert({
+        shop_id: shop.id,
+        cash_account_id: defaultAccount,
+        type: "labour",
+        amount: labourCost,
+        description: `${t("pay_labour")} — ${repair.code}`,
+        repair_id: repair.id,
+      });
+      if (error) {
+        alert(t("error_generic"));
+        return;
+      }
+    }
+    // 4) الحالة + العربون + حالة المورد في تحديث واحد
+    const { error: rErr } = await supabase
+      .from("repairs")
+      .update({
+        status: "delivered",
+        deposit: newDeposit,
+        parts_pay_status: "paid",
+      })
+      .eq("id", repair.id);
+    if (rErr) {
+      alert(t("error_generic"));
+      return;
+    }
+    startTransition(() => setOptStatus("delivered"));
+    setRepair((r) => ({
+      ...r,
+      status: "delivered",
+      deposit: newDeposit,
+      parts_pay_status: "paid",
+    }));
+    if (partsCost > 0 && !partsPaid) {
+      setPartsPaid(true);
+      setParts((p) =>
+        p.map((x) =>
+          x.pay_status === "credit"
+            ? { ...x, pay_status: "paid" as const }
+            : x,
+        ),
+      );
+    }
+    if (labourCost > 0 && !labourPaid) setLabourPaid(true);
+    setMsg(t("delivered_settled"));
+    router.refresh();
+  }
+
   async function collectPayment() {
     if (collectAmount <= 0) return;
     const supabase = createClient();
@@ -433,6 +539,11 @@ export default function RepairDetailClient({
       </Card>
 
       <Card className="space-y-3">
+        {repair.status !== "delivered" && (
+          <Btn className="w-full" onClick={deliverDevice}>
+            {t("deliver_device")}
+          </Btn>
+        )}
         <Field label={t("change_status")}>
           <select
             value={optStatus}

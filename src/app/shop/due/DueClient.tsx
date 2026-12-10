@@ -15,11 +15,11 @@ export default function DueClient({
   shopName: string;
 }) {
   const { t } = useLang();
+  // المستحق يُحسب على كل صيانة عليها متبقٍّ — حتى لو تم تسليم الجهاز:
+  // الجهاز خرج لكن الفلوس لسه مستحقة، وإخفاؤها كان يخفي الدين كله.
+  // الملغاة فقط تُستثنى (لا مستحق عليها).
   const due = repairs.filter(
-    (r) =>
-      r.status !== "delivered" &&
-      r.status !== "cancelled" &&
-      remainingOf(r) > 0,
+    (r) => r.status !== "cancelled" && remainingOf(r) > 0,
   );
   const total = due.reduce((s, r) => s + remainingOf(r), 0);
   return (
