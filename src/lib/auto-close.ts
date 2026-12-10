@@ -176,13 +176,10 @@ export function computeMissingClosings(
         });
       }
       running = closingBal;
-    } else {
-      // يوم بلا سجل: يُقفَّل بمجاميعه (صفر إن لم تكن هناك حركات)
-      // حتى يظهر تقفيل كل يوم في السجل ويترحل الرصيد بوضوح،
-      // بدل أن يقفز السجل من يوم لآخر وتختفي الأيام الفارغة.
-      const s2 = dayTxs
-        ? sumDay(dayTxs)
-        : { collected: 0, partsCost: 0, labourCost: 0, expenses: 0, losses: 0 };
+    } else if (dayTxs && dayTxs.length > 0) {
+      // يوم بلا حركات لا يُقفَّل: لو المحل مشتغلش في يوم، مفيش
+      // تقفيل له، والرصيد يترحل من آخر يوم مقفل كما هو.
+      const s2 = sumDay(dayTxs);
       const net =
         s2.collected - s2.partsCost - s2.labourCost - s2.expenses - s2.losses;
       const closingBalance = running + net;
