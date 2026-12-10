@@ -176,8 +176,13 @@ export function computeMissingClosings(
         });
       }
       running = closingBal;
-    } else if (dayTxs && dayTxs.length > 0) {
-      const s2 = sumDay(dayTxs);
+    } else {
+      // يوم بلا سجل: يُقفَّل بمجاميعه (صفر إن لم تكن هناك حركات)
+      // حتى يظهر تقفيل كل يوم في السجل ويترحل الرصيد بوضوح،
+      // بدل أن يقفز السجل من يوم لآخر وتختفي الأيام الفارغة.
+      const s2 = dayTxs
+        ? sumDay(dayTxs)
+        : { collected: 0, partsCost: 0, labourCost: 0, expenses: 0, losses: 0 };
       const net =
         s2.collected - s2.partsCost - s2.labourCost - s2.expenses - s2.losses;
       const closingBalance = running + net;

@@ -1,5 +1,12 @@
-/* 3PLUS service worker — تثبيت PWA + كاش للعمل دون اتصال */
-const CACHE = "3plus-v2";
+/* 3PLUS service worker — تثبيت PWA + كاش للأصول الثابتة فقط.
+ *
+ * قاعدة مهمة: لا يُحفَظ في الكاش إلا ما له اسم ملف مبني على المحتوى
+ * (‎/_next/static/‎ — ملفات JS/CSS بأسماء مشفّرة تتغير مع كل نشر).
+ * صفحات HTML وطلبات RSC (‎?_rsc‎) والداتا تمر على الشبكة مباشرة،
+ * لأن تخزينها في الكاش كان يعرض نسخًا قديمة بعد كل تحديث:
+ * التعديلات والحالات والتقفيل كانت تظهر متأخرة أو لا تظهر أصلًا.
+ */
+const CACHE = "3plus-v3";
 const CORE = ["/manifest.webmanifest", "/icons/icon-192.png", "/icons/icon-512.png"];
 
 self.addEventListener("install", (e) => {
@@ -27,23 +34,28 @@ self.addEventListener("fetch", (e) => {
   if (url.origin !== self.location.origin) return;
   // واجهات API والبيانات: شبكة فقط (الداتا دائمًا طازجة)
   if (url.pathname.startsWith("/api/")) return;
+  // طلبات RSC (تحديث الصفحات بعد كل حفظ) والصفحات نفسها:
+  // شبكة فقط — لا كاش إطلاقًا، حتى يظهر كل حفظ فورًا.
+  if (url.searchParams.has("_rsc")) return;
+  if (req.mode === "navigate") return;
 
-  e.respondWith(
-    caches.match(req).then((cached) => {
-      // لا تعرض من الكاش إلا استجابة 200 سليمة — استجابة تحويل مخزّنة
-      // (مثلاً "/" التي كانت تحوّل إلى /login) ترفضها Safari.
-      const good = cached && cached.status === 200 ? cached : undefined;
-      const network = fetch(req)
-        .then((res) => {
-          if (res && res.ok) {
-            const copy = res.clone();
-            caches.open(CACHE).then((c) => c.put(req, copy));
-          }
-          return res;
-        })
-        .catch(() => good);
-      // stale-while-revalidate: أعرض الكاش فورًا وحدّثه في الخلفية
-      return good || network;
-    }),
-  );
+  // الأصول الثابتة المبنية على المحتوى فقط: كاش أولًا، والشبكة
+  // لتحديثه في الخلفية (أسماؤها تتغير مع كل نشر فلا تقدَم).
+  if (url.pathname.startsWith("/_next/static/")) {
+    e.respondWith(
+      caches.match(req).then((cached) => {
+        const network = fetch(req)
+          .then((res) => {
+            if (res && res.ok) {
+              const copy = res.clone();
+              caches.open(CACHE).then((c) => c.put(req, copy));
+            }
+            return res;
+          })
+          .catch(() => cached);
+        return cached || network;
+      }),
+    );
+  }
+  // أي طلب آخر لنفس النطاق: شبكة فقط.
 });
