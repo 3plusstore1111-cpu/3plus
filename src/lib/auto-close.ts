@@ -7,8 +7,14 @@
  * رصيد التقفيل رصيدًا افتتاحيًا لليوم الجديد.
  *
  * القواعد:
- * - يُقفَّل فقط يومٌ مضى موعد تقفيله بتوقيت القاهرة، وفيه حركات
- *   (تحصيل/تكاليف/مصاريف/خسائر) وماله سجل تقفيل بعد.
+ * - يُقفَّل فقط يومٌ مضى (قبل اليوم بتوقيت القاهرة) وفيه حركات
+ *   (تحصيل/تكاليف/مصاريف/خسائر) وماله سجل تقفيل بعد. اليوم
+ *   الحالي لا يُقفَّل أبدًا مهما كان موعد التقفيل: لو الموعد
+ *   05:00 مثلًا، تقفيل اليوم الساعة 8 الصبح يقفل يومًا لسه
+ *   بيبدأ، وصاحب المحل يلاقي يومه الجديد مقفلًا من أوله.
+ *   موعد التقفيل يبقى إعداد المحل (وجوده = تفعيل التقفيل
+ *   التلقائي)، والتقفيل الفعلي يجري بعد منتصف الليل لليوم
+ *   الذي مضى، فيبدأ اليوم الجديد برصيد تقفيل امبارح.
  * - يومٌ بلا حركات لا يحتاج سجلًا — رصيده الافتتاحي هو نفسه رصيد
  *   آخر يوم مقفل، وصفحة التقفيل تحسبه كذلك أصلًا.
  * - يومٌ مقفل يدويًا لا يُعاد تقفيله أبدًا.
@@ -115,8 +121,8 @@ export function computeMissingClosings(
   if (!/^\d{2}:\d{2}$/.test(closingTime)) return empty;
 
   const today = cairoToday(now);
-  const nowTime = cairoTime(now);
-  const lastCloseable = nowTime >= closingTime ? today : addDays(today, -1);
+  // اليوم الحالي لا يُقفَّل أبدًا — يُقفَّل فقط ما مضى قبله.
+  const lastCloseable = addDays(today, -1);
 
   const byDate = new Map<string, Transaction[]>();
   for (const tx of txs) {
@@ -199,6 +205,41 @@ export function computeMissingClosings(
     d = addDays(d, 1);
   }
   return { drafts, updates };
+}
+
+/**
+ * الرصيد الافتتاحي لليوم الحالي كما يجب أن يظهر في صفحة التقفيل:
+ * رصيد تقفيل آخر يوم مقفل + صافي أي أيام مضت بعدها ولم تُقفَّل
+ * بعد (التقفيل التلقائي قد لا يكون جرى بعد). بهذا يبدأ اليوم
+ * الجديد دائمًا بالرصيد الصحيح، ولا يظهر صفرًا لمجرد أن تقفيل
+ * امبارح لم يُكتب بعد. نفس منطق ترحيل التقفيل التلقائي، فيتفق
+ * الرقم المعروض مع ما سيُحفظ عند تقفيل اليوم.
+ */
+export function openingForToday(
+  closings: Closing[],
+  txs: Transaction[],
+  today: string,
+): number {
+  const prev = closings
+    .filter((c) => c.date < today)
+    .sort((a, b) => a.date.localeCompare(b.date))
+    .at(-1);
+  let opening = prev ? Number(prev.closing_balance) : 0;
+  const from = prev ? prev.date : "";
+  const byDate = new Map<string, Transaction[]>();
+  for (const tx of txs) {
+    const d = cairoDateOf(tx.created_at);
+    if (d >= today || d <= from) continue;
+    const arr = byDate.get(d) ?? [];
+    arr.push(tx);
+    byDate.set(d, arr);
+  }
+  for (const dayTxs of byDate.values()) {
+    const s = sumDay(dayTxs);
+    opening +=
+      s.collected - s.partsCost - s.labourCost - s.expenses - s.losses;
+  }
+  return opening;
 }
 
 export interface AutoCloseShopResult {
