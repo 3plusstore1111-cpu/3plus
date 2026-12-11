@@ -3,6 +3,7 @@
 import { useMemo, useState } from "react";
 import Link from "next/link";
 import { useLang } from "@/lib/i18n";
+import { businessDateOf, businessToday } from "@/lib/auto-close";
 import type { Closing, Repair } from "@/lib/types";
 import { fmtMoney, formatDate, profitOf } from "@/lib/utils";
 import { Card, EmptyState, Field, StatCard } from "@/components/ui";
@@ -12,6 +13,7 @@ export default function ProfitsClient({
   repairs,
   closings,
   parts,
+  closingTime,
   hidden,
   advancedEnabled,
   analyticsEnabled,
@@ -19,21 +21,25 @@ export default function ProfitsClient({
   repairs: Repair[];
   closings: Closing[];
   parts: { name: string; qty: number; repair_id: string }[];
+  closingTime: string | null;
   hidden: boolean;
   advancedEnabled: boolean;
   analyticsEnabled: boolean;
 }) {
   const { t } = useLang();
-  const now = new Date();
-  const defaultMonth = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
+  // الشهر حسب يوم عمل المحل: صيانة اتاخدت 2 الفجر أول الشهر
+  // لمحل يقفل 5 الفجر تُحسب في الشهر السابق، مثل التقفيل اليومي.
+  const defaultMonth = businessToday(closingTime).slice(0, 7);
   const [month, setMonth] = useState(defaultMonth);
 
   const monthRepairs = useMemo(
     () =>
       repairs.filter(
-        (r) => r.created_at.slice(0, 7) === month && r.status !== "cancelled",
+        (r) =>
+          businessDateOf(r.created_at, closingTime).slice(0, 7) === month &&
+          r.status !== "cancelled",
       ),
-    [repairs, month],
+    [repairs, month, closingTime],
   );
   const monthClosings = useMemo(
     () => closings.filter((c) => c.date.slice(0, 7) === month),

@@ -1,5 +1,5 @@
 import { createClient } from "@/lib/supabase/server";
-import { addDays, cairoDateOf } from "./auto-close";
+import { addDays, businessDateOf } from "./auto-close";
 import { profitOf, remainingOf } from "./utils";
 import type {
   ActivityLog,
@@ -155,13 +155,15 @@ export async function listTransactions(
   return (data as Transaction[]) ?? [];
 }
 
-/** حركات يوم واحد بتوقيت القاهرة — نفس تقسيم التقفيل التلقائي، حتى
- *  تتطابق أرقام صفحة التقفيل مع سجل التقفيل المحفوظ. نجيب نافذة UTC
- *  واسعة تغطي اليوم في الصيف (UTC+3) والشتاء (UTC+2) ثم نصفّي
- *  بتاريخ القاهرة. */
-export async function listTransactionsForCairoDate(
+/** حركات يوم عمل واحد — نفس تقسيم التقفيل التلقائي (يوم المحل
+ *  ينتهي عند موعد تقفيله، فشغل ما بعد منتصف الليل لمحل يقفل
+ *  5 الفجر يُحسب في اليوم السابق)، حتى تتطابق أرقام صفحة
+ *  التقفيل مع سجل التقفيل المحفوظ. نجيب نافذة UTC واسعة تغطي
+ *  اليوم في الصيف (UTC+3) والشتاء (UTC+2) ثم نصفّي بتاريخ العمل. */
+export async function listTransactionsForBusinessDate(
   shopId: string,
   date: string,
+  closingTime: string | null,
 ): Promise<Transaction[]> {
   const supabase = await createClient();
   const prev = addDays(date, -1);
@@ -174,7 +176,7 @@ export async function listTransactionsForCairoDate(
     .lt("created_at", `${next}T23:00:00Z`)
     .order("created_at", { ascending: false });
   return ((data as Transaction[]) ?? []).filter(
-    (x) => cairoDateOf(x.created_at) === date,
+    (x) => businessDateOf(x.created_at, closingTime) === date,
   );
 }
 

@@ -60,6 +60,38 @@ export function cairoDateOf(iso: string): string {
   return cairoDateFmt.format(new Date(iso));
 }
 
+/**
+ * تاريخ العمل للحظة ما حسب موعد تقفيل المحل.
+ * لو موعد التقفيل فجرًا (قبل الظهر) فاليوم يمتد لبعد منتصف
+ * الليل: محل يشتغل من 2 الضهر لـ 5 الفجر يومه ينتهي 5 الفجر،
+ * وحركات ما بعد منتصف الليل وقبل 5 تُحسب في اليوم السابق،
+ * وبعد 5 يبدأ يوم جديد نهائي بمقبوضات صفر. لو موعد التقفيل
+ * بعد الظهر (محل نهاري) أو غير محدد، فاليوم هو اليوم الميلادي
+ * بتوقيت القاهرة.
+ */
+export function businessDateOf(
+  iso: string,
+  closingTime: string | null,
+): string {
+  const d = new Date(iso);
+  const date = cairoDateFmt.format(d);
+  if (
+    !closingTime ||
+    !/^\d{2}:\d{2}$/.test(closingTime) ||
+    closingTime >= "12:00"
+  )
+    return date;
+  return cairoTimeFmt.format(d) < closingTime ? addDays(date, -1) : date;
+}
+
+/** يوم العمل الحالي للمحل */
+export function businessToday(
+  closingTime: string | null,
+  now = new Date(),
+): string {
+  return businessDateOf(now.toISOString(), closingTime);
+}
+
 /** أضف عدد أيام لتاريخ YYYY-MM-DD */
 export function addDays(isoDate: string, days: number): string {
   const [y, m, d] = isoDate.split("-").map(Number);
@@ -120,13 +152,15 @@ export function computeMissingClosings(
   const empty = { drafts: [], updates: [] };
   if (!/^\d{2}:\d{2}$/.test(closingTime)) return empty;
 
-  const today = cairoToday(now);
-  // اليوم الحالي لا يُقفَّل أبدًا — يُقفَّل فقط ما مضى قبله.
+  const today = businessToday(closingTime, now);
+  // يوم العمل الحالي لا يُقفَّل أبدًا — يُقفَّل فقط ما مضى قبله.
+  // لمحل يقفل 5 الفجر: الساعة 8 الصبح يوم امبارح انتهى ويُقفَّل،
+  // والساعة 2 الفجر لسه في يوم امبارح فلا يُقفَّل.
   const lastCloseable = addDays(today, -1);
 
   const byDate = new Map<string, Transaction[]>();
   for (const tx of txs) {
-    const d = cairoDateOf(tx.created_at);
+    const d = businessDateOf(tx.created_at, closingTime);
     const arr = byDate.get(d) ?? [];
     arr.push(tx);
     byDate.set(d, arr);
@@ -219,6 +253,7 @@ export function openingForToday(
   closings: Closing[],
   txs: Transaction[],
   today: string,
+  closingTime: string | null,
 ): number {
   const prev = closings
     .filter((c) => c.date < today)
@@ -228,7 +263,7 @@ export function openingForToday(
   const from = prev ? prev.date : "";
   const byDate = new Map<string, Transaction[]>();
   for (const tx of txs) {
-    const d = cairoDateOf(tx.created_at);
+    const d = businessDateOf(tx.created_at, closingTime);
     if (d >= today || d <= from) continue;
     const arr = byDate.get(d) ?? [];
     arr.push(tx);

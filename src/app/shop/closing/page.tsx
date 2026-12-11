@@ -1,5 +1,5 @@
-import { cairoToday, openingForToday } from "@/lib/auto-close";
-import { getTodayClosing, listCashAccounts, listClosings, listTransactions, listTransactionsForCairoDate } from "@/lib/data";
+import { businessToday, openingForToday } from "@/lib/auto-close";
+import { getTodayClosing, listCashAccounts, listClosings, listTransactions, listTransactionsForBusinessDate } from "@/lib/data";
 import { featureOn, getShopContext } from "@/lib/shop-context";
 import ClosingClient from "./ClosingClient";
 
@@ -8,14 +8,15 @@ export const dynamic = "force-dynamic";
 export default async function ClosingPage() {
   const { shop } = await getShopContext();
   if (!shop) return null;
-  // اليوم بتوقيت القاهرة — مثل التقفيل التلقائي تمامًا، حتى لا تختلف
-  // أرقام الصفحة عن سجل التقفيل المحفوظ ولا يتأخر ترحيل الرصيد.
-  const today = cairoToday(new Date());
+  // يوم عمل المحل: ينتهي عند موعد التقفيل (5 الفجر مثلًا)، فشغل
+  // ما بعد منتصف الليل يُحسب في اليوم السابق، وبعد الموعد يبدأ
+  // يوم جديد بمقبوضات صفر — مثل التقفيل التلقائي تمامًا.
+  const today = businessToday(shop.closing_time);
   const [todayClosing, closings, accounts, txs, recentTxs] = await Promise.all([
     getTodayClosing(shop.id, today),
     listClosings(shop.id, 30),
     listCashAccounts(shop.id),
-    listTransactionsForCairoDate(shop.id, today),
+    listTransactionsForBusinessDate(shop.id, today, shop.closing_time),
     // حركات حديثة لحساب الافتتاحي شاملًا أيامًا مضت ولم تُقفَّل بعد
     listTransactions(shop.id, 1000),
   ]);
@@ -33,7 +34,7 @@ export default async function ClosingPage() {
   // صفرًا أبدًا لمجرد أن تقفيل امبارح لم يُكتب بعد.
   const defaultOpening =
     todayClosing?.opening_balance ??
-    openingForToday(closings, recentTxs, today);
+    openingForToday(closings, recentTxs, today, shop.closing_time);
   return (
     <ClosingClient
       shopId={shop.id}

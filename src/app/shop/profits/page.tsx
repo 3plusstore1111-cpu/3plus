@@ -32,6 +32,7 @@ export default async function ProfitsPage() {
       repairs={repairs}
       closings={closings}
       parts={parts}
+      closingTime={shop.closing_time}
       hidden={hideProfits(profile)}
       advancedEnabled={featureOn(shop, "advanced_reports")}
       analyticsEnabled={featureOn(shop, "analytics")}
