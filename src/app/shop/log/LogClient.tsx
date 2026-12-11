@@ -11,9 +11,11 @@ import StatusBadge from "@/components/StatusBadge";
 export default function LogClient({
   repairs,
   closingTime,
+  showPartsCost,
 }: {
   repairs: Repair[];
   closingTime: string | null;
+  showPartsCost: boolean;
 }) {
   const { t, lang } = useLang();
 
@@ -90,9 +92,14 @@ export default function LogClient({
                       </div>
                       <div className="text-xs text-slate-400">
                         {formatDate(r.created_at)} • {t("service_price")}:{" "}
-                        {fmtMoney(r.service_price)} • {t("profit")}:{" "}
-                        {fmtMoney(profitOf(r))} • {t("remaining")}:{" "}
-                        {fmtMoney(remainingOf(r))}
+                        {fmtMoney(r.service_price)}
+                        {showPartsCost && (
+                          <>
+                            {" "}
+                            • {t("profit")}: {fmtMoney(profitOf(r))}
+                          </>
+                        )}{" "}
+                        • {t("remaining")}: {fmtMoney(remainingOf(r))}
                       </div>
                     </div>
                     <StatusBadge status={r.status} />

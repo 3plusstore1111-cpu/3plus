@@ -1,5 +1,5 @@
 import { listCashAccounts, listSupplierDebts, listTransactions } from "@/lib/data";
-import { featureOn, getShopContext, isShopOwner } from "@/lib/shop-context";
+import { canSeePartsCost, featureOn, getShopContext, isShopOwner } from "@/lib/shop-context";
 import AccountsClient from "./AccountsClient";
 
 export const dynamic = "force-dynamic";
@@ -19,6 +19,7 @@ export default async function AccountsPage() {
       transactions={transactions}
       debts={debts}
       zeroEnabled={featureOn(shop, "zero_balances") && isShopOwner(profile)}
+      showPartsCost={canSeePartsCost(profile)}
     />
   );
 }

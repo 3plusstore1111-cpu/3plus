@@ -22,6 +22,7 @@ export default function ClosingClient({
   closings,
   openingEditable,
   accountsTotal,
+  showPartsCost,
 }: {
   shopId: string;
   date: string;
@@ -36,6 +37,7 @@ export default function ClosingClient({
   closings: Closing[];
   openingEditable: boolean;
   accountsTotal: number;
+  showPartsCost: boolean;
 }) {
   const { t } = useLang();
   const router = useRouter();
@@ -147,11 +149,13 @@ export default function ClosingClient({
           </div>
         )}
         {row(t("collected"), collected)}
-        {row(t("parts_labour_costs"), partsCost + labourCost)}
+        {showPartsCost && row(t("parts_labour_costs"), partsCost + labourCost)}
         {row(t("expenses_losses"), expenses + losses)}
-        <div className="border-t border-line pt-2">
-          {row(t("net_profit"), netProfit, true)}
-        </div>
+        {showPartsCost && (
+          <div className="border-t border-line pt-2">
+            {row(t("net_profit"), netProfit, true)}
+          </div>
+        )}
         <div className="border-t border-line pt-2">
           {row(t("closing_balance"), closingBalance, true)}
         </div>
@@ -178,9 +182,11 @@ export default function ClosingClient({
                 className="flex items-center justify-between rounded-xl border border-line bg-navy2 p-2 text-sm"
               >
                 <span>{formatDate(c.date)}</span>
-                <span className="text-slate-400">
-                  {t("net_profit")}: {fmtMoney(c.net_profit)}
-                </span>
+                {showPartsCost && (
+                  <span className="text-slate-400">
+                    {t("net_profit")}: {fmtMoney(c.net_profit)}
+                  </span>
+                )}
                 <b className="text-gold">{fmtMoney(c.closing_balance)}</b>
               </div>
             ))}

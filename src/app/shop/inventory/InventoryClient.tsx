@@ -12,10 +12,12 @@ export default function InventoryClient({
   shopId,
   items,
   enabled,
+  showPartsCost,
 }: {
   shopId: string;
   items: InventoryItem[];
   enabled: boolean;
+  showPartsCost: boolean;
 }) {
   const { t } = useLang();
   const router = useRouter();
@@ -159,7 +161,8 @@ export default function InventoryClient({
                     </div>
                     <div className="text-xs text-slate-400">
                       {item.code ? `${t("item_code")}: ${item.code} • ` : ""}
-                      {t("cost_price")}: {fmtMoney(item.cost_price)} •{" "}
+                      {showPartsCost &&
+                        `${t("cost_price")}: ${fmtMoney(item.cost_price)} • `}
                       {t("sale_price")}: {fmtMoney(item.sale_price)}
                     </div>
                   </div>
@@ -205,9 +208,11 @@ export default function InventoryClient({
               <input value={code} onChange={(e) => setCode(e.target.value)} />
             </Field>
             <div className="grid grid-cols-2 gap-3">
-              <Field label={t("cost_price")}>
-                <input type="number" min={0} value={cost || ""} onChange={(e) => setCost(Number(e.target.value) || 0)} />
-              </Field>
+              {showPartsCost && (
+                <Field label={t("cost_price")}>
+                  <input type="number" min={0} value={cost || ""} onChange={(e) => setCost(Number(e.target.value) || 0)} />
+                </Field>
+              )}
               <Field label={t("sale_price")}>
                 <input type="number" min={0} value={sale || ""} onChange={(e) => setSale(Number(e.target.value) || 0)} />
               </Field>

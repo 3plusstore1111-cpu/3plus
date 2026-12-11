@@ -1,11 +1,11 @@
 import { listCashAccounts, listInventory, listSuppliers } from "@/lib/data";
-import { featureOn, getShopContext } from "@/lib/shop-context";
+import { canSeePartsCost, featureOn, getShopContext } from "@/lib/shop-context";
 import NewRepairClient from "./NewRepairClient";
 
 export const dynamic = "force-dynamic";
 
 export default async function NewMaintenancePage() {
-  const { shop } = await getShopContext();
+  const { profile, shop } = await getShopContext();
   if (!shop) return null;
   const accounts = await listCashAccounts(shop.id);
   const inventory = featureOn(shop, "inventory")
@@ -19,6 +19,7 @@ export default async function NewMaintenancePage() {
       inventory={inventory}
       suppliers={suppliers}
       inventoryEnabled={featureOn(shop, "inventory")}
+      showPartsCost={canSeePartsCost(profile)}
     />
   );
 }

@@ -31,6 +31,7 @@ export default function SettingsClient({
   closingTimeEnabled,
   staffLogEnabled,
   exportEnabled,
+  showPartsCost,
   repairs,
 }: {
   shop: Shop;
@@ -39,6 +40,7 @@ export default function SettingsClient({
   closingTimeEnabled: boolean;
   staffLogEnabled: boolean;
   exportEnabled: boolean;
+  showPartsCost: boolean;
   repairs: ExportRepair[];
 }) {
   const { t } = useLang();
@@ -123,10 +125,15 @@ export default function SettingsClient({
   }
 
   function exportCsv() {
-    const header = "code,device_type,device_model,customer_name,customer_phone,status,service_price,parts_cost,labour_cost,deposit,created_at";
+    const cols = showPartsCost
+      ? "code,device_type,device_model,customer_name,customer_phone,status,service_price,parts_cost,labour_cost,deposit,created_at"
+      : "code,device_type,device_model,customer_name,customer_phone,status,service_price,labour_cost,deposit,created_at";
+    const header = cols;
     const esc = (v: string | number) => `"${String(v).replace(/"/g, '""')}"`;
     const lines = repairs.map((r) =>
-      [r.code, r.device_type, r.device_model, r.customer_name, r.customer_phone, r.status, r.service_price, r.parts_cost, r.labour_cost, r.deposit, r.created_at]
+      (showPartsCost
+        ? [r.code, r.device_type, r.device_model, r.customer_name, r.customer_phone, r.status, r.service_price, r.parts_cost, r.labour_cost, r.deposit, r.created_at]
+        : [r.code, r.device_type, r.device_model, r.customer_name, r.customer_phone, r.status, r.service_price, r.labour_cost, r.deposit, r.created_at])
         .map(esc)
         .join(","),
     );

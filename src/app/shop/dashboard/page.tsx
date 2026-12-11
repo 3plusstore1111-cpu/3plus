@@ -1,5 +1,5 @@
 import { getShopStats, listRepairs } from "@/lib/data";
-import { getShopContext, hideProfits } from "@/lib/shop-context";
+import { canSeePartsCost, getShopContext, hideProfits } from "@/lib/shop-context";
 import DashboardClient from "./DashboardClient";
 
 export const dynamic = "force-dynamic";
@@ -13,7 +13,7 @@ export default async function DashboardPage() {
     <DashboardClient
       stats={stats}
       latest={latest}
-      hidden={hideProfits(profile)}
+      hidden={hideProfits(profile) || !canSeePartsCost(profile)}
     />
   );
 }

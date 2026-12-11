@@ -26,12 +26,14 @@ export default function NewRepairClient({
   inventory,
   suppliers,
   inventoryEnabled,
+  showPartsCost,
 }: {
   shop: Shop;
   accounts: CashAccount[];
   inventory: InventoryItem[];
   suppliers: Supplier[];
   inventoryEnabled: boolean;
+  showPartsCost: boolean;
 }) {
   const { t, lang } = useLang();
   const router = useRouter();
@@ -321,14 +323,16 @@ export default function NewRepairClient({
                   onChange={(e) => setDiscount(Number(e.target.value) || 0)}
                 />
               </Field>
-              <Field label={t("parts_cost")}>
-                <input
-                  type="number"
-                  min={0}
-                  value={partsCost || ""}
-                  onChange={(e) => setPartsCost(Number(e.target.value) || 0)}
-                />
-              </Field>
+              {showPartsCost && (
+                <Field label={t("parts_cost")}>
+                  <input
+                    type="number"
+                    min={0}
+                    value={partsCost || ""}
+                    onChange={(e) => setPartsCost(Number(e.target.value) || 0)}
+                  />
+                </Field>
+              )}
               <Field label={t("labour_cost")}>
                 <input
                   type="number"
@@ -338,6 +342,7 @@ export default function NewRepairClient({
                 />
               </Field>
             </div>
+            {showPartsCost && (
             <div className="grid grid-cols-2 gap-3">
               {suppliers.length > 0 && (
                 <Field label={t("supplier")}>
@@ -366,6 +371,7 @@ export default function NewRepairClient({
                 </select>
               </Field>
             </div>
+            )}
             <Field label={t("deposit_account")}>
               <select
                 value={depositAccountId}
@@ -400,16 +406,18 @@ export default function NewRepairClient({
               </select>
             </Field>
             <div className="flex justify-between rounded-xl bg-navy2 p-3 text-sm">
-              <span>
-                {t("profit")}: <b className="text-gold">{fmtMoney(profit)}</b>
-              </span>
+              {showPartsCost && (
+                <span>
+                  {t("profit")}: <b className="text-gold">{fmtMoney(profit)}</b>
+                </span>
+              )}
               <span>
                 {t("remaining")}: <b>{fmtMoney(remaining)}</b>
               </span>
             </div>
           </Card>
 
-          {inventoryEnabled && (
+          {inventoryEnabled && showPartsCost && (
             <Card className="space-y-3">
               <h3 className="font-black text-gold">{t("choose_parts")}</h3>
               {inventory.length === 0 ? (

@@ -1,6 +1,6 @@
 import { createClient } from "@/lib/supabase/server";
 import { listClosings, listRepairs } from "@/lib/data";
-import { featureOn, getShopContext, hideProfits } from "@/lib/shop-context";
+import { canSeePartsCost, featureOn, getShopContext, hideProfits } from "@/lib/shop-context";
 import ProfitsClient from "./ProfitsClient";
 
 export const dynamic = "force-dynamic";
@@ -33,7 +33,7 @@ export default async function ProfitsPage() {
       closings={closings}
       parts={parts}
       closingTime={shop.closing_time}
-      hidden={hideProfits(profile)}
+      hidden={hideProfits(profile) || !canSeePartsCost(profile)}
       advancedEnabled={featureOn(shop, "advanced_reports")}
       analyticsEnabled={featureOn(shop, "analytics")}
     />

@@ -34,12 +34,14 @@ export default function AccountsClient({
   transactions,
   debts,
   zeroEnabled,
+  showPartsCost,
 }: {
   shopId: string;
   accounts: CashAccount[];
   transactions: Transaction[];
   debts: SupplierDebt[];
   zeroEnabled: boolean;
+  showPartsCost: boolean;
 }) {
   const { t } = useLang();
   const router = useRouter();
@@ -59,6 +61,11 @@ export default function AccountsClient({
   const [accErr, setAccErr] = useState("");
   const [accBusy, setAccBusy] = useState(false);
   const [openDebt, setOpenDebt] = useState<string | null>(null);
+
+  // حركات دفع تكلفة القطع لا تظهر للموظف إن كانت التكلفة مخفية عنه
+  const visibleTransactions = showPartsCost
+    ? transactions
+    : transactions.filter((x) => x.type !== "parts");
 
   const balances = useMemo(() => {
     const map = new Map<string, number>();
@@ -238,6 +245,7 @@ export default function AccountsClient({
         </Btn>
       )}
 
+      {showPartsCost && (
       <Card>
         <div className="flex items-center justify-between">
           <h2 className="font-black text-gold">{t("suppliers_account")}</h2>
@@ -297,14 +305,15 @@ export default function AccountsClient({
           </div>
         )}
       </Card>
+      )}
 
       <Card>
         <h2 className="mb-3 font-black text-gold">{t("transactions")}</h2>
-        {transactions.length === 0 ? (
+        {visibleTransactions.length === 0 ? (
           <EmptyState text={t("no_data")} />
         ) : (
           <div className="space-y-2">
-            {transactions.map((x) => (
+            {visibleTransactions.map((x) => (
               <div
                 key={x.id}
                 className="flex items-center justify-between gap-2 rounded-xl border border-line bg-navy2 p-2 text-sm"

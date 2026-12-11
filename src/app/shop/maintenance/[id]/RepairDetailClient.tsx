@@ -50,6 +50,7 @@ export default function RepairDetailClient({
   qrEnabled,
   inventoryEnabled,
   autoWhatsapp,
+  showPartsCost,
 }: {
   shop: Shop;
   repair: Repair;
@@ -63,6 +64,7 @@ export default function RepairDetailClient({
   qrEnabled: boolean;
   inventoryEnabled: boolean;
   autoWhatsapp: boolean;
+  showPartsCost: boolean;
 }) {
   const { t, lang } = useLang();
   const router = useRouter();
@@ -143,7 +145,7 @@ export default function RepairDetailClient({
     ];
     if (remaining > 0)
       lines.push(`${t("collect_payment")}: ${fmtMoney(remaining)}`);
-    if (partsCost > 0 && !partsPaid)
+    if (showPartsCost && partsCost > 0 && !partsPaid)
       lines.push(`${t("pay_parts")}: ${fmtMoney(partsCost)}`);
     if (labourCost > 0 && !labourPaid)
       lines.push(`${t("pay_labour")}: ${fmtMoney(labourCost)}`);
@@ -501,12 +503,15 @@ export default function RepairDetailClient({
             <b className="text-emerald-300">− {fmtMoney(repair.discount)}</b>
           </div>
         )}
-        <div className="flex justify-between">
-          <span className="text-slate-400">{t("parts_cost")}</span>
-          <b>{fmtMoney(repair.parts_cost)}</b>
-        </div>
-        {((repair.parts_pay_status ?? "paid") === "credit" ||
-          repair.parts_supplier_id) && (
+        {showPartsCost && (
+          <div className="flex justify-between">
+            <span className="text-slate-400">{t("parts_cost")}</span>
+            <b>{fmtMoney(repair.parts_cost)}</b>
+          </div>
+        )}
+        {showPartsCost &&
+          ((repair.parts_pay_status ?? "paid") === "credit" ||
+            repair.parts_supplier_id) && (
           <div className="flex justify-between">
             <span className="text-slate-400">{t("supplier")}</span>
             <b>
@@ -530,10 +535,12 @@ export default function RepairDetailClient({
           <span className="text-slate-400">{t("labour_cost")}</span>
           <b>{fmtMoney(repair.labour_cost)}</b>
         </div>
-        <div className="flex justify-between">
-          <span className="text-slate-400">{t("profit")}</span>
-          <b className="text-gold">{fmtMoney(profitOf(repair))}</b>
-        </div>
+        {showPartsCost && (
+          <div className="flex justify-between">
+            <span className="text-slate-400">{t("profit")}</span>
+            <b className="text-gold">{fmtMoney(profitOf(repair))}</b>
+          </div>
+        )}
         <div className="flex justify-between">
           <span className="text-slate-400">{t("deposit")}</span>
           <b>{fmtMoney(repair.deposit)}</b>
@@ -572,13 +579,15 @@ export default function RepairDetailClient({
           <Btn onClick={() => setCollectOpen(true)}>
             {t("collect_payment")}
           </Btn>
-          <Btn
-            variant="ghost"
-            onClick={() => payCost("parts")}
-            disabled={partsPaid || Number(repair.parts_cost) <= 0}
-          >
-            {partsPaid ? `${t("pay_parts")} ✓` : t("pay_parts")}
-          </Btn>
+          {showPartsCost && (
+            <Btn
+              variant="ghost"
+              onClick={() => payCost("parts")}
+              disabled={partsPaid || Number(repair.parts_cost) <= 0}
+            >
+              {partsPaid ? `${t("pay_parts")} ✓` : t("pay_parts")}
+            </Btn>
+          )}
           <Btn
             variant="ghost"
             onClick={() => payCost("labour")}
@@ -623,6 +632,7 @@ export default function RepairDetailClient({
         </Card>
       )}
 
+      {showPartsCost && (
       <Card className="space-y-2">
         <div className="flex items-center justify-between">
           <h3 className="font-black text-gold">{t("parts_used")}</h3>
@@ -706,6 +716,7 @@ export default function RepairDetailClient({
           })
         )}
       </Card>
+      )}
 
       {collectOpen && (
         <Modal title={t("collect_payment")} onClose={() => setCollectOpen(false)}>

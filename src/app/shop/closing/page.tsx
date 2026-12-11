@@ -1,12 +1,12 @@
 import { businessToday, openingForToday } from "@/lib/auto-close";
 import { getTodayClosing, listCashAccounts, listClosings, listTransactions, listTransactionsForBusinessDate } from "@/lib/data";
-import { featureOn, getShopContext } from "@/lib/shop-context";
+import { canSeePartsCost, featureOn, getShopContext } from "@/lib/shop-context";
 import ClosingClient from "./ClosingClient";
 
 export const dynamic = "force-dynamic";
 
 export default async function ClosingPage() {
-  const { shop } = await getShopContext();
+  const { profile, shop } = await getShopContext();
   if (!shop) return null;
   // يوم عمل المحل: ينتهي عند موعد التقفيل (5 الفجر مثلًا)، فشغل
   // ما بعد منتصف الليل يُحسب في اليوم السابق، وبعد الموعد يبدأ
@@ -49,6 +49,7 @@ export default async function ClosingPage() {
       losses={losses}
       closings={closings}
       openingEditable={featureOn(shop, "opening_balance")}
+      showPartsCost={canSeePartsCost(profile)}
       accountsTotal={accounts.reduce((s, a) => s + Number(a.opening_balance || 0), 0)}
     />
   );

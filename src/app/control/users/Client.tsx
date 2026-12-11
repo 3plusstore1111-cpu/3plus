@@ -32,6 +32,7 @@ export default function UsersClient({
   const [role, setRole] = useState<RoleChoice>("employee");
   const [shopId, setShopId] = useState("");
   const [hideProfits, setHideProfits] = useState(true);
+  const [showPartsCost, setShowPartsCost] = useState(false);
   const [editing, setEditing] = useState<Profile | null>(null);
   const [editPerms, setEditPerms] = useState<Record<string, boolean>>({});
   const [error, setError] = useState("");
@@ -59,7 +60,10 @@ export default function UsersClient({
     }
     setBusy(true);
     try {
-      const permissions: Record<string, boolean> = { hide_profits: hideProfits };
+      const permissions: Record<string, boolean> = {
+        hide_profits: hideProfits,
+        show_parts_cost: showPartsCost,
+      };
       const res = await fetch("/api/admin/create-user", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -251,6 +255,16 @@ export default function UsersClient({
               />
               {t("hide_profits")}
             </label>
+            <label className="flex items-center gap-2 text-sm font-semibold text-slate-200">
+              <input
+                type="checkbox"
+                checked={showPartsCost}
+                onChange={(e) => setShowPartsCost(e.target.checked)}
+                className="h-4 w-4"
+                style={{ width: "1rem" }}
+              />
+              {t("show_parts_cost")}
+            </label>
             <div className="flex gap-2">
               <Btn type="submit" disabled={busy} className="flex-1">
                 {busy ? t("loading") : t("create_user")}
@@ -286,6 +300,9 @@ export default function UsersClient({
               <div className="mt-1 text-xs text-slate-400">
                 {t("hide_profits")}:{" "}
                 {p.permissions?.hide_profits ? t("yes") : t("no")}
+                {" • "}
+                {t("show_parts_cost")}:{" "}
+                {p.permissions?.show_parts_cost ? t("yes") : t("no")}
               </div>
               <div className="mt-3 flex flex-wrap gap-2">
                 <Btn variant="ghost" onClick={() => openEdit(p)}>
@@ -322,6 +339,21 @@ export default function UsersClient({
                 style={{ width: "1rem" }}
               />
               {t("hide_profits")}
+            </label>
+            <label className="flex items-center gap-2 text-sm font-semibold text-slate-200">
+              <input
+                type="checkbox"
+                checked={Boolean(editPerms.show_parts_cost)}
+                onChange={(e) =>
+                  setEditPerms({
+                    ...editPerms,
+                    show_parts_cost: e.target.checked,
+                  })
+                }
+                className="h-4 w-4"
+                style={{ width: "1rem" }}
+              />
+              {t("show_parts_cost")}
             </label>
             <div>
               <div className="mb-2 text-sm font-bold text-slate-300">

@@ -1,5 +1,5 @@
 import { listRepairs } from "@/lib/data";
-import { getShopContext, hideProfits } from "@/lib/shop-context";
+import { canSeePartsCost, getShopContext, hideProfits } from "@/lib/shop-context";
 import HomeClient from "./HomeClient";
 
 export const dynamic = "force-dynamic";
@@ -24,7 +24,7 @@ export default async function ShopHome() {
       newCount={newCount}
       readyCount={readyCount}
       overdueCount={overdueCount}
-      hideDashboard={hideProfits(profile)}
+      hideDashboard={hideProfits(profile) || !canSeePartsCost(profile)}
     />
   );
 }

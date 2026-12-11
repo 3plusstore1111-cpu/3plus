@@ -6,7 +6,7 @@ import {
   listRepairParts,
   listSuppliers,
 } from "@/lib/data";
-import { featureOn, getShopContext } from "@/lib/shop-context";
+import { canSeePartsCost, featureOn, getShopContext } from "@/lib/shop-context";
 import RepairDetailClient from "./RepairDetailClient";
 
 export const dynamic = "force-dynamic";
@@ -17,7 +17,7 @@ export default async function RepairDetailPage({
   params: Promise<{ id: string }>;
 }) {
   const { id } = await params;
-  const { shop } = await getShopContext();
+  const { profile, shop } = await getShopContext();
   if (!shop) return null;
   const repair = await getRepair(shop.id, id);
   if (!repair) return null;
@@ -51,6 +51,7 @@ export default async function RepairDetailPage({
       qrEnabled={featureOn(shop, "qr_tracking")}
       inventoryEnabled={featureOn(shop, "inventory")}
       autoWhatsapp={featureOn(shop, "auto_whatsapp")}
+      showPartsCost={canSeePartsCost(profile)}
     />
   );
 }

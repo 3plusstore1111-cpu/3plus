@@ -1,4 +1,4 @@
-import { featureOn, getShopContext, hideProfits } from "@/lib/shop-context";
+import { canSeePartsCost, featureOn, getShopContext, hideProfits } from "@/lib/shop-context";
 import MoreClient from "./MoreClient";
 
 export const dynamic = "force-dynamic";
@@ -7,7 +7,7 @@ export default async function MorePage() {
   const { profile, shop } = await getShopContext();
   return (
     <MoreClient
-      hideDashboard={hideProfits(profile)}
+      hideDashboard={hideProfits(profile) || !canSeePartsCost(profile)}
       inventoryEnabled={featureOn(shop, "inventory")}
       dueEnabled={featureOn(shop, "due_alerts")}
       qrEnabled={featureOn(shop, "qr_tracking")}

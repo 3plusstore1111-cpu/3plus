@@ -15,11 +15,13 @@ export default function EditRepairClient({
   repair,
   accounts,
   suppliers,
+  showPartsCost,
 }: {
   shopId: string;
   repair: Repair;
   accounts: CashAccount[];
   suppliers: Supplier[];
+  showPartsCost: boolean;
 }) {
   const { t, lang } = useLang();
   const router = useRouter();
@@ -134,13 +136,16 @@ export default function EditRepairClient({
           <Field label={t("discount")}>
             <input type="number" min={0} value={discount || ""} onChange={(e) => setDiscount(Number(e.target.value) || 0)} />
           </Field>
-          <Field label={t("parts_cost")}>
-            <input type="number" min={0} value={partsCost || ""} onChange={(e) => setPartsCost(Number(e.target.value) || 0)} />
-          </Field>
+          {showPartsCost && (
+            <Field label={t("parts_cost")}>
+              <input type="number" min={0} value={partsCost || ""} onChange={(e) => setPartsCost(Number(e.target.value) || 0)} />
+            </Field>
+          )}
           <Field label={t("labour_cost")}>
             <input type="number" min={0} value={labourCost || ""} onChange={(e) => setLabourCost(Number(e.target.value) || 0)} />
           </Field>
         </div>
+        {showPartsCost && (
         <div className="grid grid-cols-2 gap-3">
           {suppliers.length > 0 && (
             <Field label={t("supplier")}>
@@ -159,6 +164,7 @@ export default function EditRepairClient({
             </select>
           </Field>
         </div>
+        )}
         <Field label={t("deposit_account")}>
           <select value={depositAccountId} onChange={(e) => setDepositAccountId(e.target.value)}>
             <option value="">{t("none")}</option>
@@ -186,7 +192,9 @@ export default function EditRepairClient({
           </select>
         </Field>
         <div className="flex justify-between rounded-xl bg-navy2 p-3 text-sm">
-          <span>{t("profit")}: <b className="text-gold">{fmtMoney(profitOf({ service_price: servicePrice, discount, parts_cost: partsCost, labour_cost: labourCost }))}</b></span>
+          {showPartsCost && (
+            <span>{t("profit")}: <b className="text-gold">{fmtMoney(profitOf({ service_price: servicePrice, discount, parts_cost: partsCost, labour_cost: labourCost }))}</b></span>
+          )}
           <span>{t("remaining")}: <b>{fmtMoney(remainingOf({ service_price: servicePrice, discount, deposit }))}</b></span>
         </div>
         <Btn className="w-full" onClick={save} disabled={saving}>

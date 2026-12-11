@@ -17,6 +17,17 @@ export function hideProfits(profile: Profile | null): boolean {
   return profile?.permissions?.hide_profits === true;
 }
 
+/**
+ * تكلفة القطع: تظهر للمالك وصاحب المحل دائمًا، وللموظف فقط إن
+ * فعّلها المالك من كنترول ← المستخدمون والصلاحيات
+ * (show_parts_cost). الافتراضي: مخفية عن الموظف تمامًا.
+ */
+export function canSeePartsCost(profile: Profile | null): boolean {
+  if (!profile) return false;
+  if (profile.role !== "employee") return true;
+  return profile.permissions?.show_parts_cost === true;
+}
+
 /** هل الميزة مفعّلة لهذا المحل؟ */
 export function featureOn(shop: Shop | null, key: FeatureKey): boolean {
   return shop?.features?.[key] === true;

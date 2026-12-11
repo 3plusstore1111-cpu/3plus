@@ -1,5 +1,5 @@
 import { listRepairs } from "@/lib/data";
-import { featureOn, getShopContext, isShopOwner } from "@/lib/shop-context";
+import { canSeePartsCost, featureOn, getShopContext, isShopOwner } from "@/lib/shop-context";
 import SettingsClient from "./SettingsClient";
 
 export const dynamic = "force-dynamic";
@@ -16,6 +16,7 @@ export default async function SettingsPage() {
       closingTimeEnabled={featureOn(shop, "closing_time")}
       staffLogEnabled={featureOn(shop, "staff_log")}
       exportEnabled={featureOn(shop, "export_reports")}
+      showPartsCost={canSeePartsCost(profile)}
       repairs={repairs.map((r) => ({
         code: r.code,
         device_type: r.device_type,
@@ -24,7 +25,8 @@ export default async function SettingsPage() {
         customer_phone: r.customer_phone,
         status: r.status,
         service_price: Number(r.service_price),
-        parts_cost: Number(r.parts_cost),
+        // تكلفة القطع لا تصل أصلًا لمن لا يراها (تصدير CSV)
+        parts_cost: canSeePartsCost(profile) ? Number(r.parts_cost) : 0,
         labour_cost: Number(r.labour_cost),
         deposit: Number(r.deposit),
         created_at: r.created_at,
