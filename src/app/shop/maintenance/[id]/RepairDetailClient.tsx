@@ -134,7 +134,11 @@ export default function RepairDetailClient({
     const remaining = remainingOf(repair);
     const partsCost = Number(repair.parts_cost);
     const labourCost = Number(repair.labour_cost);
-    const lines = [t("deliver_confirm")];
+    const lines = [
+      repair.status === "delivered"
+        ? t("settle_confirm")
+        : t("deliver_confirm"),
+    ];
     if (remaining > 0)
       lines.push(`${t("collect_payment")}: ${fmtMoney(remaining)}`);
     if (partsCost > 0 && !partsPaid)
@@ -539,11 +543,17 @@ export default function RepairDetailClient({
       </Card>
 
       <Card className="space-y-3">
-        {repair.status !== "delivered" && (
-          <Btn className="w-full" onClick={deliverDevice}>
-            {t("deliver_device")}
-          </Btn>
-        )}
+        {repair.status !== "cancelled" &&
+          (repair.status !== "delivered" ||
+            remainingOf(repair) > 0 ||
+            (Number(repair.parts_cost) > 0 && !partsPaid) ||
+            (Number(repair.labour_cost) > 0 && !labourPaid)) && (
+            <Btn className="w-full" onClick={deliverDevice}>
+              {repair.status === "delivered"
+                ? t("settle_account")
+                : t("deliver_device")}
+            </Btn>
+          )}
         <Field label={t("change_status")}>
           <select
             value={optStatus}
