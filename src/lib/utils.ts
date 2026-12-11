@@ -58,6 +58,18 @@ export function waLink(phone: string, message: string): string {
   return `https://wa.me/${p}?text=${encodeURIComponent(message)}`;
 }
 
+/**
+ * رابط تتبع الصيانة العام — هذا ما يجب أن يحمله الـ QR، لا الكود
+ * وحده: الكود وحده نص عادي تفتحه كاميرا الهاتف كبحث في مواقع
+ * أخرى، أما الرابط فيفتح صفحة التتبع مباشرة. يُبنى من نطاق
+ * الموقع الحالي فيعمل على أي دومين يُربط لاحقًا دون تعديل.
+ */
+export function trackUrl(code: string): string {
+  const origin =
+    typeof window !== "undefined" ? window.location.origin : "";
+  return `${origin}/track?code=${encodeURIComponent(code)}`;
+}
+
 export function todayISO(): string {
   return new Date().toISOString().slice(0, 10);
 }

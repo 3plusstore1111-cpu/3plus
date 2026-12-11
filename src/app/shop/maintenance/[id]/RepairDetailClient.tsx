@@ -19,6 +19,7 @@ import {
   profitOf,
   remainingOf,
   STATUS_LABELS,
+  trackUrl,
   waLink,
 } from "@/lib/utils";
 import { createClient } from "@/lib/supabase/client";
@@ -614,7 +615,7 @@ export default function RepairDetailClient({
       {qrEnabled && (
         <Card className="flex flex-col items-center gap-2">
           <div className="text-sm font-bold text-gold">{t("qr_tracking")}</div>
-          <QRCode value={repair.code} size={150} />
+          <QRCode value={trackUrl(repair.code)} size={150} />
           <div className="text-xs text-slate-400" dir="ltr">
             {repair.code}
           </div>

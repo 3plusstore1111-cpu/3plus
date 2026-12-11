@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { useLang } from "@/lib/i18n";
 import type { Repair } from "@/lib/types";
-import { fmtMoney, formatDateTime, remainingOf } from "@/lib/utils";
+import { fmtMoney, formatDateTime, remainingOf, trackUrl } from "@/lib/utils";
 import { createClient } from "@/lib/supabase/client";
 import { Btn, Card, EmptyState, Field } from "@/components/ui";
 import StatusBadge from "@/components/StatusBadge";
@@ -53,7 +53,7 @@ export default function QrClient() {
       {repair && (
         <Card className="space-y-2 text-sm">
           <div className="flex flex-col items-center gap-2">
-            <QRCode value={repair.code} size={150} />
+            <QRCode value={trackUrl(repair.code)} size={150} />
             <div className="text-xs text-slate-400" dir="ltr">{repair.code}</div>
           </div>
           <div className="flex justify-between">

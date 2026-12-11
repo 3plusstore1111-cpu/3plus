@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useLang } from "@/lib/i18n";
 import { formatDate } from "@/lib/utils";
 import { Btn, Card, EmptyState, Field } from "@/components/ui";
@@ -23,8 +23,8 @@ export default function TrackClient() {
   const [searched, setSearched] = useState(false);
   const [loading, setLoading] = useState(false);
 
-  async function search() {
-    const c = code.trim().toUpperCase();
+  async function search(raw?: string) {
+    const c = (raw ?? code).trim().toUpperCase();
     if (!c) return;
     setLoading(true);
     try {
@@ -37,6 +37,17 @@ export default function TrackClient() {
     setSearched(true);
     setLoading(false);
   }
+
+  // العميل يصل من مسح الـ QR: الرابط يحمل الكود، فيُبحث تلقائيًا
+  // وتظهر الحالة فورًا دون كتابة أي شيء.
+  useEffect(() => {
+    const c = new URLSearchParams(window.location.search).get("code");
+    if (c) {
+      setCode(c.toUpperCase());
+      void search(c);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   return (
     <div className="space-y-4">
@@ -54,7 +65,7 @@ export default function TrackClient() {
             dir="ltr"
           />
         </Field>
-        <Btn className="w-full" onClick={search} disabled={loading}>
+        <Btn className="w-full" onClick={() => search()} disabled={loading}>
           {loading ? t("loading") : t("check_status")}
         </Btn>
       </Card>

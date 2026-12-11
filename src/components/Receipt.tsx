@@ -1,7 +1,7 @@
 "use client";
 
 import type { Repair, Shop } from "@/lib/types";
-import { fmtMoney, remainingOf } from "@/lib/utils";
+import { fmtMoney, remainingOf, trackUrl } from "@/lib/utils";
 import { useLang } from "@/lib/i18n";
 import QRCode from "./QRCode";
 import { Btn } from "./ui";
@@ -118,7 +118,7 @@ export default function Receipt({
           </div>
 
           <div className="mt-4 flex flex-col items-center gap-1">
-            <QRCode value={repair.code} size={110} />
+            <QRCode value={trackUrl(repair.code)} size={110} />
             <div className="text-xs text-slate-500" dir="ltr">
               {repair.code}
             </div>
