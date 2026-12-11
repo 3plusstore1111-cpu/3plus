@@ -230,8 +230,11 @@ export default function SettingsClient({
             <div className="mb-1 text-sm font-semibold text-slate-300">{t("shop_logo")}</div>
             {logoUrl ? (
               <div className="flex items-center gap-3">
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img src={logoUrl} alt={t("shop_logo")} className="h-16 w-16 shrink-0 rounded-full object-cover" />
+                {/* معاينة على أبيض كما سيظهر في الإيصال، بلا قص دائري */}
+                <div className="shrink-0 rounded-xl bg-white px-3 py-2">
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img src={logoUrl} alt={t("shop_logo")} className="h-16 w-auto max-w-[140px] object-contain" />
+                </div>
                 <Btn variant="ghost" onClick={() => setLogoUrl(null)}>
                   {t("remove_logo")}
                 </Btn>

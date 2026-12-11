@@ -38,11 +38,13 @@ export default function Receipt({
         <div className="receipt-print rounded-2xl bg-white p-5 text-black">
           <div className="text-center">
             {shop.logo_url ? (
+              // الشعار يظهر كما هو بشكله الطبيعي وخلفيته الشفافة،
+              // بلا قص دائري — أي شكل شعار لأي محل يتحط زي ما هو.
               // eslint-disable-next-line @next/next/no-img-element
               <img
                 src={shop.logo_url}
                 alt={brandName}
-                className="mx-auto mb-2 h-16 w-16 rounded-full object-cover"
+                className="mx-auto mb-2 h-24 w-auto max-w-[200px] object-contain"
               />
             ) : (
               <div className="mx-auto mb-2 flex h-14 w-14 items-center justify-center rounded-full bg-[#0b1220] text-xl font-black text-[#f3c545]">
