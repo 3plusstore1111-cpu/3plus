@@ -8,5 +8,5 @@ export default async function LogPage() {
   const { shop } = await getShopContext();
   if (!shop) return null;
   const repairs = await listRepairs(shop.id, { limit: 200 });
-  return <LogClient repairs={repairs} />;
+  return <LogClient repairs={repairs} closingTime={shop.closing_time} />;
 }
