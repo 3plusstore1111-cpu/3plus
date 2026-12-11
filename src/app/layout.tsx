@@ -1,4 +1,5 @@
 import type { Metadata, Viewport } from "next";
+import Script from "next/script";
 import "./globals.css";
 import { LangProvider } from "@/lib/i18n";
 import PwaRegister from "@/components/PwaRegister";
@@ -32,8 +33,12 @@ export default function RootLayout({
   children: React.ReactNode;
 }) {
   return (
-    <html lang="ar" dir="rtl">
+    <html lang="ar" dir="rtl" suppressHydrationWarning>
       <body>
+        {/* المظهر المحفوظ يُطبَّق قبل الرسم حتى لا يومض الداكن ثم الفاتح */}
+        <Script id="theme-init" strategy="beforeInteractive">
+          {`try{if(localStorage.getItem("3plus-theme")==="light")document.documentElement.dataset.theme="light"}catch(e){}`}
+        </Script>
         <LangProvider>{children}</LangProvider>
         <PwaRegister />
       </body>

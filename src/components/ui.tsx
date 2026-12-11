@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import type { ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { useLang, type DictKey } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 
@@ -173,6 +173,49 @@ export function Modal({
 }
 
 /** هيدر برنامج المحل: ترس الإعدادات + تبديل اللغة + عنوان 3PLUS */
+/** زر المظهر فاتح/داكن — الاختيار يُحفظ على الجهاز، والداكن هو الافتراضي */
+export function ThemeToggle() {
+  const { t } = useLang();
+  const [theme, setTheme] = useState<"dark" | "light">("dark");
+  useEffect(() => {
+    setTheme(
+      document.documentElement.dataset.theme === "light" ? "light" : "dark",
+    );
+  }, []);
+  function toggleTheme() {
+    const next = theme === "dark" ? "light" : "dark";
+    setTheme(next);
+    if (next === "light") document.documentElement.dataset.theme = "light";
+    else delete document.documentElement.dataset.theme;
+    try {
+      localStorage.setItem("3plus-theme", next);
+    } catch {
+      // التخزين غير متاح — يبقى الاختيار لهذه الجلسة فقط
+    }
+    const meta = document.querySelector('meta[name="theme-color"]');
+    if (meta)
+      meta.setAttribute("content", next === "light" ? "#f6f4ee" : "#0b1220");
+  }
+  return (
+    <button
+      onClick={toggleTheme}
+      className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-gold/60 text-gold"
+      aria-label={t("theme_toggle")}
+    >
+      {theme === "dark" ? (
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+          <circle cx="12" cy="12" r="4" />
+          <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41" />
+        </svg>
+      ) : (
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+          <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" />
+        </svg>
+      )}
+    </button>
+  );
+}
+
 export function ShopHeader({ shopName }: { shopName?: string | null }) {
   const { lang, setLang, t } = useLang();
   return (
@@ -196,12 +239,15 @@ export function ShopHeader({ shopName }: { shopName?: string | null }) {
             <div className="mt-0.5 truncate text-[11px] text-slate-400">{shopName}</div>
           )}
         </div>
-        <button
-          onClick={() => setLang(lang === "ar" ? "en" : "ar")}
-          className="shrink-0 rounded-full border border-gold/60 px-3 py-2 text-xs font-bold text-gold"
-        >
-          {lang === "ar" ? "EN / العربية" : "العربية / EN"}
-        </button>
+        <div className="flex shrink-0 items-center gap-2">
+          <ThemeToggle />
+          <button
+            onClick={() => setLang(lang === "ar" ? "en" : "ar")}
+            className="rounded-full border border-gold/60 px-3 py-2 text-xs font-bold text-gold"
+          >
+            {lang === "ar" ? "EN / العربية" : "العربية / EN"}
+          </button>
+        </div>
       </div>
     </header>
   );

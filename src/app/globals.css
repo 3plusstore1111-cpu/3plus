@@ -98,3 +98,62 @@ button {
     color: #000 !important;
   }
 }
+
+/* المظهر الفاتح: خلفية أوف وايت دافية، كروت بيضاء، كلام كحلي
+   غامق (نفس كحلي المظهر الداكن)، والدهبي يفضل دهبي بس أغمق
+   سنة عشان يبان على الفاتح. الداكن هو الافتراضي ولا يتغير. */
+:root {
+  color-scheme: dark;
+}
+
+html[data-theme="light"] {
+  color-scheme: light;
+  --color-gold: #b8860b;
+  --color-gold-dark: #96690a;
+  --color-navy: #f6f4ee;
+  --color-navy2: #ffffff;
+  --color-card: #ffffff;
+  --color-card2: #f1ede1;
+  --color-line: #e2dccb;
+  --color-danger: #dc2626;
+  --color-ok: #16a34a;
+  background: #f6f4ee;
+}
+
+html[data-theme="light"] body {
+  background: #f6f4ee;
+  color: #16213a;
+}
+
+html[data-theme="light"] input,
+html[data-theme="light"] select,
+html[data-theme="light"] textarea {
+  background: #ffffff;
+  border-color: #ddd5c0;
+  color: #16213a;
+}
+
+html[data-theme="light"] input:focus,
+html[data-theme="light"] select:focus,
+html[data-theme="light"] textarea:focus {
+  border-color: #b8860b;
+}
+
+/* نصوص slate الفاتحة المصممة للداكن تُعاد لدرجات غامقة مقروءة */
+html[data-theme="light"] .text-slate-100 {
+  color: #16213a;
+}
+html[data-theme="light"] .text-slate-200 {
+  color: #24344f;
+}
+html[data-theme="light"] .text-slate-300 {
+  color: #334155;
+}
+html[data-theme="light"] .text-slate-400,
+html[data-theme="light"] .text-slate-500 {
+  color: #64748b;
+}
+
+html[data-theme="light"] ::-webkit-scrollbar-thumb {
+  background: #d8d0ba;
+}

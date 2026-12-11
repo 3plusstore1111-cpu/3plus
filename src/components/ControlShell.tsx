@@ -5,6 +5,7 @@ import { usePathname } from "next/navigation";
 import { useState, type ReactNode } from "react";
 import { useLang, type DictKey } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
+import { ThemeToggle } from "@/components/ui";
 
 /** أقسام 3PLUS Control — قائمة جانبية (المزيد) بدل الشريط الأفقي */
 export const CONTROL_SECTIONS: { href: string; key: DictKey }[] = [
@@ -47,6 +48,7 @@ export default function ControlShell({ children }: { children: ReactNode }) {
             </div>
           </div>
           <div className="flex items-center gap-2">
+            <ThemeToggle />
             <button
               onClick={() => setLang(lang === "ar" ? "en" : "ar")}
               className="rounded-full border border-gold/60 px-3 py-2 text-xs font-bold text-gold"
