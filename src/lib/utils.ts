@@ -70,6 +70,47 @@ export function trackUrl(code: string): string {
   return `${origin}/track?code=${encodeURIComponent(code)}`;
 }
 
+/**
+ * رسالة الواتساب الجاهزة للعميل: ترحيب + كود التتبع في سطر لوحده
+ * عشان يتنسخ بسهولة + لينك يفتح حالة الصيانة على طول (الكود
+ * جواه) مع شرح فوقه.
+ */
+export function customerWhatsappMessage(
+  shopName: string,
+  code: string,
+  lang: "ar" | "en",
+): string {
+  const link = trackUrl(code);
+  if (lang === "en") {
+    return [
+      `👋 Welcome to ${shopName} 📱`,
+      ``,
+      `Great to see you ❤️`,
+      ``,
+      `${shopName} team for mobile services, accessories and repairs.`,
+      ``,
+      `Your repair tracking code:`,
+      code,
+      ``,
+      `Tap this link to see how far your phone repair has reached:`,
+      link,
+    ].join("\n");
+  }
+  return [
+    `👋 أهلاً بيك في ${shopName} 📱`,
+    ``,
+    `نورتنا ❤️`,
+    ``,
+    `معاك فريق ${shopName} لخدمات الموبايلات والإكسسوارات والصيانة.`,
+    ``,
+    `كود تتبع صيانتك:`,
+    code,
+    ``,
+    `دوس على اللينك ده هتعرف تليفونك وصل لفين في الصيانة:`,
+    link,
+  ].join("\n");
+}
+
 export function todayISO(): string {
   return new Date().toISOString().slice(0, 10);
 }

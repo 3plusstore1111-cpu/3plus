@@ -14,6 +14,7 @@ import type {
   Supplier,
 } from "@/lib/types";
 import {
+  customerWhatsappMessage,
   fmtMoney,
   formatDateTime,
   profitOf,
@@ -592,7 +593,7 @@ export default function RepairDetailClient({
         <a
           href={waLink(
             repair.customer_phone,
-            `${shop.name}: ${t("repair_code")} ${repair.code} — ${repair.device_type} ${repair.device_model}`,
+            customerWhatsappMessage(shop.name, repair.code, lang),
           )}
           target="_blank"
           rel="noreferrer"

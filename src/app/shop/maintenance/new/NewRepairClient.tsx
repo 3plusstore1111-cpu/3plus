@@ -4,7 +4,7 @@ import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useLang } from "@/lib/i18n";
 import type { CashAccount, InventoryItem, Shop, Supplier } from "@/lib/types";
-import { cn, fmtMoney, genRepairCode, profitOf, remainingOf, waLink } from "@/lib/utils";
+import { cn, customerWhatsappMessage, fmtMoney, genRepairCode, profitOf, remainingOf, waLink } from "@/lib/utils";
 import { createClient } from "@/lib/supabase/client";
 import { Btn, Card, Field } from "@/components/ui";
 import Receipt from "@/components/Receipt";
@@ -532,7 +532,7 @@ export default function NewRepairClient({
             <a
               href={waLink(
                 customerPhone,
-                `${shop.name} — ${t("repair_code")}: ${savedRepair.repair.code}`,
+                customerWhatsappMessage(shop.name, savedRepair.repair.code, lang),
               )}
               target="_blank"
               rel="noreferrer"
