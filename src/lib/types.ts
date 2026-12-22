@@ -38,7 +38,8 @@ export type RepairStatus =
   | "in_progress"
   | "ready"
   | "delivered"
-  | "cancelled";
+  | "cancelled"
+  | "returned";
 
 export interface Repair {
   id: string;
@@ -65,6 +66,8 @@ export interface Repair {
   status: RepairStatus;
   warranty_months: number;
   created_by: string | null;
+  /** الفني المسؤول عن الصيانة — تُحسب عمولته عليه (اختياري) */
+  technician_id: string | null;
   created_at: string;
   updated_at: string;
 }

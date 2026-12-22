@@ -37,7 +37,7 @@ export default function ProfitsClient({
       repairs.filter(
         (r) =>
           businessDateOf(r.created_at, closingTime).slice(0, 7) === month &&
-          r.status !== "cancelled",
+          r.status !== "cancelled" && r.status !== "returned",
       ),
     [repairs, month, closingTime],
   );
@@ -74,7 +74,7 @@ export default function ProfitsClient({
     const topDevice = [...deviceCount.entries()].sort((a, b) => b[1] - a[1])[0];
     const topPart = [...partCount.entries()].sort((a, b) => b[1] - a[1])[0];
     const topProfit = [...repairs]
-      .filter((r) => r.status !== "cancelled")
+      .filter((r) => r.status !== "cancelled" && r.status !== "returned")
       .sort((a, b) => profitOf(b) - profitOf(a))[0];
     return { topDevice, topPart, topProfit };
   }, [repairs, parts, analyticsEnabled]);

@@ -141,6 +141,7 @@ export const STATUS_LABELS: Record<
   ready: { ar: "جاهز للاستلام", en: "Ready for pickup", color: "#22c55e" },
   delivered: { ar: "تم التسليم", en: "Delivered", color: "#94a3b8" },
   cancelled: { ar: "ملغاة", en: "Cancelled", color: "#ef4444" },
+  returned: { ar: "تم الإرجاع", en: "Returned", color: "#f59e0b" },
 };
 
 export function formatDateTime(iso: string): string {

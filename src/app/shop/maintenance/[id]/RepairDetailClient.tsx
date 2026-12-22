@@ -24,6 +24,7 @@ import {
   waLink,
 } from "@/lib/utils";
 import { createClient } from "@/lib/supabase/client";
+import { notifyShop } from "@/lib/notify";
 import { Btn, Card, Field, Modal } from "@/components/ui";
 import StatusBadge from "@/components/StatusBadge";
 import Receipt from "@/components/Receipt";
@@ -51,6 +52,7 @@ export default function RepairDetailClient({
   inventoryEnabled,
   autoWhatsapp,
   showPartsCost,
+  canManage,
 }: {
   shop: Shop;
   repair: Repair;
@@ -65,6 +67,8 @@ export default function RepairDetailClient({
   inventoryEnabled: boolean;
   autoWhatsapp: boolean;
   showPartsCost: boolean;
+  /** المالك أو صاحب المحل — له الحذف النهائي وإرجاع الجهاز */
+  canManage: boolean;
 }) {
   const { t, lang } = useLang();
   const router = useRouter();
@@ -265,6 +269,96 @@ export default function RepairDetailClient({
     setCollectOpen(false);
     setCollectAmount(0);
     setMsg(t("payment_saved"));
+    router.refresh();
+  }
+
+  // إرجاع الجهاز للعميل بدون صيانة: رد العربون، إلغاء مستحق
+  // المورد (القطعة ترجع للمورد)، إلغاء العمولة المعلقة،
+  // والحالة تصبح "تم الإرجاع" فتخرج من المستحقات والأرباح.
+  async function returnDevice() {
+    const deposit = Number(repair.deposit);
+    const creditTotal =
+      supplierCreditTotal + aggregateCredit;
+    const lines = [t("return_confirm")];
+    if (deposit > 0)
+      lines.push(`${t("refund_deposit")}: ${fmtMoney(deposit)}`);
+    if (showPartsCost && creditTotal > 0)
+      lines.push(`${t("cancel_supplier_credit")}: ${fmtMoney(creditTotal)}`);
+    if (!window.confirm(lines.join("\n"))) return;
+    const supabase = createClient();
+    if (deposit > 0) {
+      const { error } = await supabase.from("transactions").insert({
+        shop_id: shop.id,
+        cash_account_id: repair.deposit_account_id || defaultAccount,
+        type: "refund",
+        amount: deposit,
+        description: `${t("refund_deposit")} — ${repair.code}`,
+        repair_id: repair.id,
+      });
+      if (error) {
+        alert(t("error_generic"));
+        return;
+      }
+    }
+    // إلغاء مستحق المورد: علامات الآجل تصبح مدفوعة فتخرج من حسابه
+    await supabase
+      .from("repairs")
+      .update({ status: "returned", parts_pay_status: "paid" })
+      .eq("id", repair.id);
+    await supabase
+      .from("repair_parts")
+      .update({ pay_status: "paid" })
+      .eq("repair_id", repair.id)
+      .eq("pay_status", "credit");
+    // إلغاء عمولة معلقة إن وجدت (الجدول قد لا يكون موجودًا بعد)
+    await supabase
+      .from("employee_commissions")
+      .delete()
+      .eq("repair_id", repair.id)
+      .eq("status", "pending");
+    setRepair((r) => ({ ...r, status: "returned", parts_pay_status: "paid" }));
+    setParts((ps) => ps.map((p) => ({ ...p, pay_status: "paid" as const })));
+    setMsg(t("device_returned_done"));
+    void notifyShop({
+      shopId: shop.id,
+      type: "repair_returned",
+      title: lang === "ar" ? "تم إرجاع جهاز بدون صيانة" : "Device returned unrepaired",
+      body: `${repair.code} — ${repair.device_type} ${repair.device_model} — ${repair.customer_name}`,
+      repairId: repair.id,
+    });
+    router.refresh();
+  }
+
+  // حذف الصيانة نهائيًا كأنها لم تأتِ: حركاتها المالية تُحذف
+  // (الأدراج تُحسب من الحركات فترجع كما كانت)، وقطعها وعمولتها
+  // تُحذف تلقائيًا معها، ومستحق المورد يختفي من حسابه.
+  async function deleteRepair() {
+    if (!window.confirm(`${t("delete_repair_confirm")}\n${repair.code}`))
+      return;
+    const supabase = createClient();
+    const { error: txErr } = await supabase
+      .from("transactions")
+      .delete()
+      .eq("repair_id", repair.id);
+    if (txErr) {
+      alert(t("error_generic"));
+      return;
+    }
+    const { error } = await supabase
+      .from("repairs")
+      .delete()
+      .eq("id", repair.id);
+    if (error) {
+      alert(t("error_generic"));
+      return;
+    }
+    void notifyShop({
+      shopId: shop.id,
+      type: "repair_deleted",
+      title: lang === "ar" ? "تم حذف صيانة نهائيًا" : "Repair deleted permanently",
+      body: `${repair.code} — ${repair.device_type} ${repair.device_model} — ${repair.customer_name}`,
+    });
+    router.push("/shop/maintenance");
     router.refresh();
   }
 
@@ -553,6 +647,7 @@ export default function RepairDetailClient({
 
       <Card className="space-y-3">
         {repair.status !== "cancelled" &&
+          repair.status !== "returned" &&
           (repair.status !== "delivered" ||
             remainingOf(repair) > 0 ||
             (Number(repair.parts_cost) > 0 && !partsPaid) ||
@@ -568,7 +663,10 @@ export default function RepairDetailClient({
             value={optStatus}
             onChange={(e) => changeStatus(e.target.value as RepairStatus)}
           >
-            {ALL_STATUSES.map((s) => (
+            {(repair.status === "returned"
+              ? [...ALL_STATUSES, "returned" as RepairStatus]
+              : ALL_STATUSES
+            ).map((s) => (
               <option key={s} value={s}>
                 {lang === "ar" ? STATUS_LABELS[s].ar : STATUS_LABELS[s].en}
               </option>
@@ -619,6 +717,19 @@ export default function RepairDetailClient({
               {t("receipt_delivery")}
             </Btn>
           </div>
+        )}
+        {canManage &&
+          (repair.status === "new" ||
+            repair.status === "in_progress" ||
+            repair.status === "ready") && (
+            <Btn variant="ghost" className="w-full" onClick={returnDevice}>
+              ↩ {t("return_device")}
+            </Btn>
+          )}
+        {canManage && (
+          <Btn variant="danger" className="w-full" onClick={deleteRepair}>
+            {t("delete_repair")}
+          </Btn>
         )}
       </Card>
 

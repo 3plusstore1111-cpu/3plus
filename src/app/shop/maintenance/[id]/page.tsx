@@ -6,7 +6,7 @@ import {
   listRepairParts,
   listSuppliers,
 } from "@/lib/data";
-import { canSeePartsCost, featureOn, getShopContext } from "@/lib/shop-context";
+import { canSeePartsCost, featureOn, getShopContext, isShopOwner } from "@/lib/shop-context";
 import RepairDetailClient from "./RepairDetailClient";
 
 export const dynamic = "force-dynamic";
@@ -52,6 +52,7 @@ export default async function RepairDetailPage({
       inventoryEnabled={featureOn(shop, "inventory")}
       autoWhatsapp={featureOn(shop, "auto_whatsapp")}
       showPartsCost={canSeePartsCost(profile)}
+      canManage={isShopOwner(profile)}
     />
   );
 }

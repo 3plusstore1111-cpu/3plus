@@ -19,7 +19,7 @@ export default function DueClient({
   // الجهاز خرج لكن الفلوس لسه مستحقة، وإخفاؤها كان يخفي الدين كله.
   // الملغاة فقط تُستثنى (لا مستحق عليها).
   const due = repairs.filter(
-    (r) => r.status !== "cancelled" && remainingOf(r) > 0,
+    (r) => r.status !== "cancelled" && r.status !== "returned" && remainingOf(r) > 0,
   );
   const total = due.reduce((s, r) => s + remainingOf(r), 0);
   return (

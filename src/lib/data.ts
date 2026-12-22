@@ -442,7 +442,7 @@ export async function getShopStats(shopId: string): Promise<ShopStats> {
     .filter((t) => t.type === "income")
     .reduce((s, t) => s + Number(t.amount || 0), 0);
   const dueTotal = repairs
-    .filter((r) => r.status !== "delivered" && r.status !== "cancelled")
+    .filter((r) => r.status !== "delivered" && r.status !== "cancelled" && r.status !== "returned")
     .reduce((s, r) => s + remainingOf(r), 0);
   const totalProfit = repairs
     .filter((r) => r.status === "delivered")
