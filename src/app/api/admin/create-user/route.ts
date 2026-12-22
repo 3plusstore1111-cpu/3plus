@@ -41,6 +41,16 @@ export async function POST(request: Request) {
       body.permissions && typeof body.permissions === "object"
         ? (body.permissions as Record<string, boolean>)
         : {};
+    const commissionType = [
+      "none",
+      "percent_profit",
+      "percent_service",
+      "fixed",
+    ].includes(String(body.commission_type ?? "none"))
+      ? String(body.commission_type ?? "none")
+      : "none";
+    const commissionValue =
+      commissionType === "none" ? 0 : Number(body.commission_value) || 0;
 
     if (!email || !email.includes("@")) {
       return NextResponse.json({ error: "إيميل صحيح مطلوب." }, { status: 400 });
@@ -75,14 +85,27 @@ export async function POST(request: Request) {
       );
     }
 
-    const { error: profileError } = await client.from("profiles").insert({
+    let { error: profileError } = await client.from("profiles").insert({
       id: data.user.id,
       email,
       role,
       shop_id,
       full_name: full_name || null,
       permissions,
+      commission_type: commissionType,
+      commission_value: commissionValue,
     });
+    if (profileError && /commission/.test(profileError.message)) {
+      // تحديث 0010 لم يُشغَّل بعد: ننشئ الحساب بدون العمولة
+      ({ error: profileError } = await client.from("profiles").insert({
+        id: data.user.id,
+        email,
+        role,
+        shop_id,
+        full_name: full_name || null,
+        permissions,
+      }));
+    }
     if (profileError) {
       await client.auth.admin.deleteUser(data.user.id);
       return NextResponse.json({ error: profileError.message }, { status: 500 });

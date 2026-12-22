@@ -4,13 +4,13 @@ import {
   listSupplierPayments,
   listSuppliers,
 } from "@/lib/data";
-import { getShopContext } from "@/lib/shop-context";
+import { canSeePartsCost, getShopContext } from "@/lib/shop-context";
 import SuppliersClient from "./SuppliersClient";
 
 export const dynamic = "force-dynamic";
 
 export default async function SuppliersPage() {
-  const { shop } = await getShopContext();
+  const { profile, shop } = await getShopContext();
   if (!shop) return null;
   const [suppliers, debts, payments, accounts] = await Promise.all([
     listSuppliers(shop.id),
@@ -28,6 +28,7 @@ export default async function SuppliersPage() {
       // الموردون مفعّلون افتراضيًا لكل محل؛ المالك يستطيع إيقافهم من
       // Control ← إدارة المميزات.
       enabled={shop.features?.suppliers !== false}
+      showAmounts={canSeePartsCost(profile)}
     />
   );
 }

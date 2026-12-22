@@ -27,6 +27,12 @@ export interface VapidKeys {
 export async function getVapidKeys(
   admin: SupabaseClient,
 ): Promise<VapidKeys | null> {
+  // مفاتيح من البيئة إن ضُبطت (اختياري — الافتراضي توليد تلقائي)
+  const envPublic = process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY?.trim();
+  const envPrivate = process.env.VAPID_PRIVATE_KEY?.trim();
+  if (envPublic && envPrivate) {
+    return { publicKey: envPublic, privateKey: envPrivate };
+  }
   const { data } = await admin
     .from("app_settings")
     .select("value")

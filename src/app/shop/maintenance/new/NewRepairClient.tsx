@@ -154,9 +154,7 @@ export default function NewRepairClient({
         data: { user },
       } = await supabase.auth.getUser();
       const code = genRepairCode();
-      const { data: repair, error: rErr } = await supabase
-        .from("repairs")
-        .insert({
+      const repairPayload = {
           shop_id: shop.id,
           code,
           device_type: deviceType.trim(),
@@ -178,9 +176,23 @@ export default function NewRepairClient({
           warranty_months: warranty,
           technician_id: technicianId || null,
           created_by: user?.id ?? null,
-        })
+        };
+      let { data: repair, error: rErr } = await supabase
+        .from("repairs")
+        .insert(repairPayload)
         .select()
         .single();
+      if (rErr && /technician_id/.test(rErr.message)) {
+        // تحديث قاعدة البيانات 0010 لم يُشغَّل بعد: نحفظ الصيانة
+        // بدون الفني بدل أن يفشل التسجيل كله
+        const { technician_id: _omit, ...withoutTechnician } = repairPayload;
+        void _omit;
+        ({ data: repair, error: rErr } = await supabase
+          .from("repairs")
+          .insert(withoutTechnician)
+          .select()
+          .single());
+      }
       if (rErr || !repair) throw rErr ?? new Error("insert failed");
 
       if (deposit > 0) {
@@ -235,7 +247,7 @@ export default function NewRepairClient({
       void notifyShop({
         shopId: shop.id,
         type: "repair_created",
-        title: lang === "ar" ? "جهاز جديد اتسجل" : "New device registered",
+        title: "جهاز جديد اتسجل",
         body: `${code} — ${deviceType} ${deviceModel} — ${customerName}`,
         repairId: repair.id,
       });

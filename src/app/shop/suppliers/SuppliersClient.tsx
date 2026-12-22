@@ -8,6 +8,11 @@ import type { SupplierDebt, SupplierPayment } from "@/lib/data";
 import { fmtMoney, formatDate } from "@/lib/utils";
 import { createClient } from "@/lib/supabase/client";
 import { notifyShop } from "@/lib/notify";
+import {
+  allocateSupplierPayment,
+  encodeSupplierPaymentNote,
+  parseSupplierPaymentNote,
+} from "@/lib/supplier-payments";
 import { Btn, Card, EmptyState, Field, Modal } from "@/components/ui";
 
 export default function SuppliersClient({
@@ -17,6 +22,7 @@ export default function SuppliersClient({
   payments,
   accounts,
   enabled,
+  showAmounts,
 }: {
   shopId: string;
   suppliers: Supplier[];
@@ -24,8 +30,10 @@ export default function SuppliersClient({
   payments: SupplierPayment[];
   accounts: CashAccount[];
   enabled: boolean;
+  /** المبالغ والدفعات تظهر فقط لمن يرى تكلفة القطع */
+  showAmounts: boolean;
 }) {
-  const { t, lang } = useLang();
+  const { t } = useLang();
   const router = useRouter();
   const [formOpen, setFormOpen] = useState(false);
   const [editing, setEditing] = useState<Supplier | null>(null);
@@ -85,7 +93,10 @@ export default function SuppliersClient({
 
   async function removeItem(s: Supplier) {
     const owed = debtOf(s.id)?.total ?? 0;
-    const warn = owed > 0 ? t("delete_supplier_warn") : t("confirm_delete");
+    const warn =
+      owed > 0
+        ? `${t("delete_supplier_warn")}\n${t("owed_to_supplier")}: ${fmtMoney(owed)}`
+        : t("confirm_delete");
     if (!window.confirm(warn)) return;
     const supabase = createClient();
     const { error } = await supabase
@@ -107,9 +118,13 @@ export default function SuppliersClient({
     setPayNote("");
   }
 
-  // دفع دفعة للمورد: تُوزَّع على أقدم مستحقاته أولًا كحركات
-  // "تكلفة قطع" مرتبطة بكل صيانة، فينقص المستحق ويتوازن الدرج
-  // والتقفيل، وتُسجَّل الدفعة في سجل دفعات المورد.
+  // دفع دفعة للمورد: تُوزَّع على أقدم مستحقاته أولًا وتُسجَّل
+  // حركات "تكلفة قطع" مرتبطة بكل صيانة، فينقص المستحق ويتوازن
+  // الدرج والتقفيل، وعند دفع تكلفة قطع الصيانة لاحقًا يُدفع
+  // المتبقي فقط (لا يُدفع المبلغ مرتين). التوزيع يُحفظ في
+  // سجل الدفعة حتى لا تُخصم من مستحق مورد آخر في نفس الصيانة.
+  // سجل الدفعة يُكتب أولًا: إن لم يكن تحديث قاعدة البيانات
+  // (0010) قد شُغِّل بعد، تتوقف العملية قبل تحرك أي مبلغ.
   async function payInstallment() {
     if (!paying || payAmount <= 0 || payBusy) return;
     const debt = debtOf(paying.id);
@@ -118,31 +133,25 @@ export default function SuppliersClient({
       alert(t("amount_over_debt"));
       return;
     }
+    if (!payAccount) {
+      alert(t("select_account_first"));
+      return;
+    }
+    if (
+      !window.confirm(
+        `${t("pay_installment")} — ${paying.name}: ${fmtMoney(payAmount)}`,
+      )
+    )
+      return;
     setPayBusy(true);
+    const supabase = createClient();
+    let paymentId: string | null = null;
     try {
-      const supabase = createClient();
-      const items = [...(debt?.items ?? [])].sort((a, b) =>
-        a.repair_date.localeCompare(b.repair_date),
-      );
-      let remaining = payAmount;
-      for (const item of items) {
-        if (remaining <= 0) break;
-        const alloc = Math.min(remaining, item.amount);
-        const { error } = await supabase.from("transactions").insert({
-          shop_id: shopId,
-          cash_account_id: payAccount || null,
-          type: "parts",
-          amount: alloc,
-          description: `${t("pay_installment")} — ${paying.name} — ${item.repair_code}`,
-          repair_id: item.repair_id,
-        });
-        if (error) throw error;
-        remaining -= alloc;
-      }
+      const allocations = allocateSupplierPayment(debt?.items ?? [], payAmount);
       const {
         data: { user },
       } = await supabase.auth.getUser();
-      const { error: pErr } = await supabase
+      const { data: paymentRow, error: pErr } = await supabase
         .from("supplier_payments")
         .insert({
           shop_id: shopId,
@@ -150,21 +159,43 @@ export default function SuppliersClient({
           supplier_name: paying.name,
           amount: payAmount,
           cash_account_id: payAccount || null,
-          note: payNote.trim() || null,
+          note: encodeSupplierPaymentNote(payNote, allocations),
           created_by: user?.id ?? null,
+        })
+        .select("id")
+        .single();
+      if (pErr) {
+        alert(t("db_update_needed"));
+        return;
+      }
+      paymentId = paymentRow.id;
+      const codeOf = (repairId: string) =>
+        debt?.items.find((i) => i.repair_id === repairId)?.repair_code ?? "";
+      for (const alloc of allocations) {
+        const { error } = await supabase.from("transactions").insert({
+          shop_id: shopId,
+          cash_account_id: payAccount || null,
+          type: "parts",
+          amount: alloc.amount,
+          description: `${t("pay_installment")} — ${paying.name} — ${codeOf(alloc.repair_id)}`,
+          repair_id: alloc.repair_id,
         });
-      if (pErr) throw pErr;
+        if (error) throw error;
+      }
       void notifyShop({
         shopId,
         type: "supplier_payment",
-        title:
-          lang === "ar" ? "تم دفع دفعة لمورد" : "Supplier installment paid",
+        title: "تم دفع دفعة لمورد",
         body: `${paying.name}: ${fmtMoney(payAmount)}`,
       });
       setPaying(null);
       setMsg(t("installment_saved"));
       router.refresh();
     } catch {
+      // تراجع عن سجل الدفعة حتى لا ينقص المستحق بلا مبلغ خرج فعلًا
+      if (paymentId) {
+        await supabase.from("supplier_payments").delete().eq("id", paymentId);
+      }
       alert(t("error_generic"));
     } finally {
       setPayBusy(false);
@@ -187,7 +218,7 @@ export default function SuppliersClient({
         <h1 className="text-xl font-black text-gold">{t("suppliers")}</h1>
         <Btn onClick={openAdd}>+ {t("add_supplier")}</Btn>
       </div>
-      {grandOwed > 0 && (
+      {showAmounts && grandOwed > 0 && (
         <Card className="flex items-center justify-between">
           <span className="text-sm text-slate-300">
             {t("suppliers_account")}
@@ -223,6 +254,7 @@ export default function SuppliersClient({
                       <div className="text-xs text-slate-400">{s.notes}</div>
                     )}
                   </div>
+                  {showAmounts && (
                   <div className="text-end">
                     <div className="text-xs text-slate-400">
                       {t("owed_to_supplier")}
@@ -236,27 +268,32 @@ export default function SuppliersClient({
                       </div>
                     )}
                   </div>
+                  )}
                 </div>
                 <div className="flex flex-wrap gap-1">
-                  {owed > 0 && (
+                  {showAmounts && owed > 0 && (
                     <Btn onClick={() => openPay(s)}>
                       {t("pay_installment")}
                     </Btn>
                   )}
+                  {showAmounts && (
                   <Btn
                     variant="ghost"
                     onClick={() => setOpenId(open ? null : s.id)}
                   >
                     {open ? "▲" : "▼"} {t("payment_history")}
                   </Btn>
+                  )}
                   <Btn variant="ghost" onClick={() => openEdit(s)}>
                     {t("edit")}
                   </Btn>
-                  <Btn variant="danger" onClick={() => removeItem(s)}>
-                    {t("delete")}
-                  </Btn>
+                  {showAmounts && (
+                    <Btn variant="danger" onClick={() => removeItem(s)}>
+                      {t("delete")}
+                    </Btn>
+                  )}
                 </div>
-                {open && (
+                {showAmounts && open && (
                   <div className="space-y-2 border-t border-line pt-2">
                     {debt && debt.items.length > 0 && (
                       <div className="space-y-1">
@@ -289,7 +326,9 @@ export default function SuppliersClient({
                           >
                             <span className="text-slate-300">
                               {formatDate(p.created_at)}
-                              {p.note ? ` — ${p.note}` : ""}
+                              {parseSupplierPaymentNote(p.note).userNote
+                                ? ` — ${parseSupplierPaymentNote(p.note).userNote}`
+                                : ""}
                             </span>
                             <b className="text-emerald-300">
                               {fmtMoney(Number(p.amount))}

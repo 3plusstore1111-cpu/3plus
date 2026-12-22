@@ -12,6 +12,8 @@ import {
   type StaffMember,
 } from "@/lib/commission";
 import { Btn, Card, Field } from "@/components/ui";
+import { notifyShop } from "@/lib/notify";
+import { confirmCommission } from "@/lib/commission";
 
 const WARRANTY_OPTIONS = [0, 1, 3, 6, 12];
 
@@ -67,9 +69,7 @@ export default function EditRepairClient({
     setError("");
     setSaving(true);
     const supabase = createClient();
-    const { error } = await supabase
-      .from("repairs")
-      .update({
+    const payload = {
         device_type: deviceType.trim(),
         device_model: deviceModel.trim(),
         customer_name: customerName.trim(),
@@ -88,9 +88,22 @@ export default function EditRepairClient({
         warranty_months: warranty,
         status,
         technician_id: technicianId || null,
-      })
+      };
+    let { error } = await supabase
+      .from("repairs")
+      .update(payload)
       .eq("id", repair.id)
       .eq("shop_id", shopId);
+    if (error && /technician_id/.test(error.message)) {
+      // تحديث 0010 لم يُشغَّل بعد: نحفظ التعديل بدون الفني
+      const { technician_id: _omit, ...withoutTechnician } = payload;
+      void _omit;
+      ({ error } = await supabase
+        .from("repairs")
+        .update(withoutTechnician)
+        .eq("id", repair.id)
+        .eq("shop_id", shopId));
+    }
     if (error) {
       setSaving(false);
       setError(t("error_generic"));
@@ -107,6 +120,25 @@ export default function EditRepairClient({
         labour_cost: labourCost,
       },
     });
+    if (status !== repair.status && status === "delivered") {
+      await confirmCommission(supabase, repair.id);
+    }
+    if (status !== repair.status && (status === "ready" || status === "delivered")) {
+      void notifyShop({
+        shopId,
+        type: status === "ready" ? "repair_ready" : "repair_delivered",
+        title: status === "ready" ? "جهاز جاهز للاستلام" : "تم تسليم جهاز",
+        body: `${repair.code} — ${deviceType} ${deviceModel} — ${customerName}`,
+        repairId: repair.id,
+      });
+    }
+    if (status === "cancelled") {
+      await supabase
+        .from("employee_commissions")
+        .delete()
+        .eq("repair_id", repair.id)
+        .in("status", ["pending", "confirmed"]);
+    }
     setSaving(false);
     router.push(`/shop/maintenance/${repair.id}`);
     router.refresh();

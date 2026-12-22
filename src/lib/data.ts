@@ -1,6 +1,11 @@
 import { createClient } from "@/lib/supabase/server";
 import { addDays, businessDateOf } from "./auto-close";
 import { profitOf, remainingOf } from "./utils";
+import {
+  parseSupplierPaymentNote,
+  remainingDebtItems,
+  type SupplierAllocation,
+} from "./supplier-payments";
 import type {
   ActivityLog,
   CashAccount,
@@ -287,7 +292,7 @@ export async function listSupplierDebts(
   shopId: string,
 ): Promise<SupplierDebt[]> {
   const supabase = await createClient();
-  const [suppliersRes, repairsRes, partsRes, paymentsRes, txsRes] =
+  const [suppliersRes, repairsRes, partsRes, paymentsRes] =
     await Promise.all([
     supabase
       .from("suppliers")
@@ -307,32 +312,37 @@ export async function listSupplierDebts(
       .eq("repairs.shop_id", shopId),
     supabase
       .from("supplier_payments")
-      .select("supplier_id, amount")
+      .select("supplier_id, amount, note")
       .eq("shop_id", shopId),
-    supabase
-      .from("transactions")
-      .select("repair_id, amount")
-      .eq("shop_id", shopId)
-      .eq("type", "parts")
-      .not("repair_id", "is", null),
   ]);
   if (suppliersRes.error || repairsRes.error || partsRes.error) return [];
   const paidBySupplier = new Map<string, number>();
+  // توزيع كل دفعة على صياناتها (محفوظ في note) حتى تُخصم من
+  // مستحق موردها هو فقط، لا من مورد آخر له قطع في نفس الصيانة.
+  const allocationsBySupplier = new Map<string, SupplierAllocation[]>();
+  const unallocatedBySupplier = new Map<string, number>();
   for (const p of paymentsRes.data ?? []) {
     if (!p.supplier_id) continue;
     paidBySupplier.set(
       p.supplier_id,
       (paidBySupplier.get(p.supplier_id) ?? 0) + Number(p.amount || 0),
     );
-  }
-  // ما دُفع فعليًا لكل صيانة من تكلفة قطعها (دفعات أو دفع كامل)
-  const paidByRepair = new Map<string, number>();
-  for (const tx of txsRes.data ?? []) {
-    if (!tx.repair_id) continue;
-    paidByRepair.set(
-      tx.repair_id,
-      (paidByRepair.get(tx.repair_id) ?? 0) + Number(tx.amount || 0),
+    const { allocations } = parseSupplierPaymentNote(
+      (p as { note?: string | null }).note,
     );
+    if (allocations.length > 0) {
+      allocationsBySupplier.set(p.supplier_id, [
+        ...(allocationsBySupplier.get(p.supplier_id) ?? []),
+        ...allocations,
+      ]);
+    } else {
+      // دفعة بلا توزيع محفوظ: تُخصم من أقدم بنود المورد عمومًا
+      unallocatedBySupplier.set(
+        p.supplier_id,
+        (unallocatedBySupplier.get(p.supplier_id) ?? 0) +
+          Number(p.amount || 0),
+      );
+    }
   }
   const suppliers = (suppliersRes.data ?? []) as {
     id: string;
@@ -403,28 +413,18 @@ export async function listSupplierDebts(
     });
   }
 
-  // خصم ما دُفع فعليًا لكل صيانة من بنودها الآجلة: البند المدفوع
-  // بالكامل يختفي، والمدفوع جزئيًا يظهر بمتبقيه فقط. بهذا لا
-  // يتأثر الحساب بقلب علامة الآجل عند الدفع الكامل من التفاصيل.
+  // خصم الدفعات من بنود كل مورد: البند المدفوع بالكامل يختفي،
+  // والمدفوع جزئيًا يظهر بمتبقيه فقط. التوزيع المحفوظ يضمن أن
+  // دفعة مورد لا تنقص مستحق مورد آخر في نفس الصيانة، وأن قلب
+  // علامة الآجل عند الدفع الكامل من التفاصيل لا يخصم مرتين
+  // (البند يخرج من الآجل أصلًا فلا يعود له ما يُخصم منه).
   for (const d of bySupplier.values()) {
-    const remainingByRepair = new Map(paidByRepair);
-    const remainingItems: SupplierDebtItem[] = [];
-    const oldestFirst = [...d.items].sort((a, b) =>
-      a.repair_date.localeCompare(b.repair_date),
+    d.items = remainingDebtItems(
+      d.items,
+      allocationsBySupplier.get(d.supplier_id) ?? [],
+      unallocatedBySupplier.get(d.supplier_id) ?? 0,
     );
-    for (const item of oldestFirst) {
-      const paid = remainingByRepair.get(item.repair_id) ?? 0;
-      if (paid >= item.amount) {
-        remainingByRepair.set(item.repair_id, paid - item.amount);
-      } else if (paid > 0) {
-        remainingItems.push({ ...item, amount: item.amount - paid });
-        remainingByRepair.set(item.repair_id, 0);
-      } else {
-        remainingItems.push(item);
-      }
-    }
-    d.items = remainingItems;
-    d.total = remainingItems.reduce((s, i) => s + i.amount, 0);
+    d.total = d.items.reduce((sum, i) => sum + i.amount, 0);
   }
 
   return [...bySupplier.values()]

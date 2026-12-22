@@ -33,6 +33,8 @@ export default function UsersClient({
   const [shopId, setShopId] = useState("");
   const [hideProfits, setHideProfits] = useState(true);
   const [showPartsCost, setShowPartsCost] = useState(false);
+  const [commissionType, setCommissionType] = useState("none");
+  const [commissionValue, setCommissionValue] = useState(0);
   const [editing, setEditing] = useState<Profile | null>(null);
   const [editPerms, setEditPerms] = useState<Record<string, boolean>>({});
   const [editCommissionType, setEditCommissionType] = useState("none");
@@ -76,6 +78,8 @@ export default function UsersClient({
           shop_id: shopId,
           full_name: fullName.trim(),
           permissions,
+          commission_type: commissionType,
+          commission_value: commissionType === "none" ? 0 : commissionValue,
         }),
       });
       const data = await res.json();
@@ -119,7 +123,19 @@ export default function UsersClient({
       })
       .eq("id", editing.id);
     if (error) {
-      setError(error.message);
+      // أعمدة العمولة قد لا تكون موجودة قبل تحديث 0010:
+      // نحفظ الصلاحيات على الأقل وننبّه المالك
+      const { error: retryError } = await supabase
+        .from("profiles")
+        .update({ permissions: editPerms })
+        .eq("id", editing.id);
+      if (retryError) {
+        setError(retryError.message);
+        return;
+      }
+      setMsg(t("db_update_needed"));
+      setEditing(null);
+      router.refresh();
       return;
     }
     setMsg(t("saved"));
@@ -274,6 +290,35 @@ export default function UsersClient({
               />
               {t("show_parts_cost")}
             </label>
+            <div className="grid grid-cols-2 gap-3">
+              <Field label={t("commission")}>
+                <select
+                  value={commissionType}
+                  onChange={(e) => setCommissionType(e.target.value)}
+                >
+                  <option value="none">{t("commission_none")}</option>
+                  <option value="percent_profit">
+                    {t("commission_percent_profit")}
+                  </option>
+                  <option value="percent_service">
+                    {t("commission_percent_service")}
+                  </option>
+                  <option value="fixed">{t("commission_fixed")}</option>
+                </select>
+              </Field>
+              {commissionType !== "none" && (
+                <Field label={t("commission_value")}>
+                  <input
+                    type="number"
+                    inputMode="decimal"
+                    value={commissionValue || ""}
+                    onChange={(e) =>
+                      setCommissionValue(Number(e.target.value))
+                    }
+                  />
+                </Field>
+              )}
+            </div>
             <div className="flex gap-2">
               <Btn type="submit" disabled={busy} className="flex-1">
                 {busy ? t("loading") : t("create_user")}

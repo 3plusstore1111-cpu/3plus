@@ -39,7 +39,7 @@ export default function NotificationsClient({
   const { t } = useLang();
   const router = useRouter();
   const [pushState, setPushState] = useState<
-    "unknown" | "on" | "off" | "unsupported"
+    "unknown" | "on" | "off" | "unsupported" | "nokey"
   >("unknown");
   const [busy, setBusy] = useState(false);
 
@@ -56,7 +56,13 @@ export default function NotificationsClient({
       try {
         const reg = await navigator.serviceWorker.ready;
         const sub = await reg.pushManager.getSubscription();
-        setPushState(sub ? "on" : "off");
+        if (sub) {
+          setPushState("on");
+          return;
+        }
+        const res = await fetch("/api/push/public-key");
+        const { publicKey } = await res.json().catch(() => ({}));
+        setPushState(publicKey ? "off" : "nokey");
       } catch {
         setPushState("unsupported");
       }
@@ -155,12 +161,16 @@ export default function NotificationsClient({
             <Btn
               className="w-full"
               onClick={enablePush}
-              disabled={busy || pushState === "unsupported"}
+              disabled={
+                busy || pushState === "unsupported" || pushState === "nokey"
+              }
             >
               🔔 {t("enable_phone_notifications")}
             </Btn>
             <p className="text-xs text-slate-400">
-              {t("phone_notifications_hint")}
+              {pushState === "nokey"
+                ? t("push_not_ready")
+                : t("phone_notifications_hint")}
             </p>
           </>
         )}

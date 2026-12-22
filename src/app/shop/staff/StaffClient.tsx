@@ -4,7 +4,7 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { useLang } from "@/lib/i18n";
 import type { CashAccount } from "@/lib/types";
-import type { StaffMember } from "@/lib/commission";
+import { planCommissionPayment, type StaffMember } from "@/lib/commission";
 import { fmtMoney, formatDate } from "@/lib/utils";
 import { createClient } from "@/lib/supabase/client";
 import { notifyShop } from "@/lib/notify";
@@ -32,13 +32,16 @@ export default function StaffClient({
   staff,
   commissions,
   accounts,
+  canPay,
 }: {
   shopId: string;
   staff: StaffMember[];
   commissions: CommissionRow[];
   accounts: CashAccount[];
+  /** صاحب المحل/المالك يدفع؛ الموظف يرى حسابه فقط */
+  canPay: boolean;
 }) {
-  const { t, lang } = useLang();
+  const { t } = useLang();
   const router = useRouter();
   const [msg, setMsg] = useState("");
   const [openId, setOpenId] = useState<string | null>(null);
@@ -71,13 +74,19 @@ export default function StaffClient({
     setPayAmount(sum(rowsOf(m.id), "confirmed"));
   }
 
-  // دفع العمولة: حركة "تكلفة شغل" من الدرج + تعليم أقدم العمولات
-  // المؤكدة كمدفوعة بقدر المبلغ (FIFO)، فيتوازن الدرج والتقفيل.
+  // دفع العمولة: حركة "تكلفة شغل" من الدرج (تظهر في التقفيل
+  // والحسابات كمبلغ خارج) + تعليم أقدم العمولات المؤكدة كمدفوعة
+  // بقدر المبلغ (FIFO). الدفع الجزئي يقسم الصف: المدفوع يبقى
+  // مرتبطًا بالصيانة والباقي صف مؤكد جديد، فلا يضيع ولا يتكرر.
   async function payCommission() {
     if (!paying || payAmount <= 0 || busy) return;
     const due = sum(rowsOf(paying.id), "confirmed");
     if (payAmount > due) {
       alert(t("amount_over_debt"));
+      return;
+    }
+    if (!payAccount) {
+      alert(t("select_account_first"));
       return;
     }
     setBusy(true);
@@ -91,36 +100,46 @@ export default function StaffClient({
         description: `${t("pay_commission")} — ${paying.full_name || paying.email}`,
       });
       if (error) throw error;
-      let remaining = payAmount;
-      const confirmed = rowsOf(paying.id)
-        .filter((r) => r.status === "confirmed")
-        .sort((a, b) => a.created_at.localeCompare(b.created_at));
-      for (const row of confirmed) {
-        if (remaining <= 0) break;
-        const amt = Number(row.amount);
-        if (remaining >= amt) {
-          await supabase
-            .from("employee_commissions")
-            .update({
-              status: "paid",
-              paid_at: new Date().toISOString(),
-              cash_account_id: payAccount || null,
-            })
-            .eq("id", row.id);
-          remaining -= amt;
-        } else {
-          // دفع جزئي: الباقي يظل مستحقًا في نفس الصف
-          await supabase
-            .from("employee_commissions")
-            .update({ amount: amt - remaining })
-            .eq("id", row.id);
-          remaining = 0;
-        }
+      const confirmed = rowsOf(paying.id).filter(
+        (r) => r.status === "confirmed",
+      );
+      const plan = planCommissionPayment(confirmed, payAmount);
+      const now = new Date().toISOString();
+      for (const row of plan.payFull) {
+        await supabase
+          .from("employee_commissions")
+          .update({
+            status: "paid",
+            paid_at: now,
+            cash_account_id: payAccount || null,
+          })
+          .eq("id", row.id);
+      }
+      if (plan.split) {
+        const original = confirmed.find((r) => r.id === plan.split!.id);
+        await supabase
+          .from("employee_commissions")
+          .update({
+            amount: plan.split.paidAmount,
+            status: "paid",
+            paid_at: now,
+            cash_account_id: payAccount || null,
+          })
+          .eq("id", plan.split.id);
+        await supabase.from("employee_commissions").insert({
+          shop_id: shopId,
+          employee_id: paying.id,
+          repair_id: null,
+          amount: plan.split.remainderAmount,
+          basis: original?.basis ?? "fixed",
+          rate_value: original?.rate_value ?? 0,
+          status: "confirmed",
+        });
       }
       void notifyShop({
         shopId,
         type: "commission_paid",
-        title: lang === "ar" ? "تم دفع عمولة موظف" : "Employee commission paid",
+        title: "تم دفع عمولة موظف",
         body: `${paying.full_name || paying.email}: ${fmtMoney(payAmount)}`,
       });
       setPaying(null);
@@ -180,7 +199,7 @@ export default function StaffClient({
                   </span>
                 </div>
                 <div className="flex flex-wrap gap-1">
-                  {due > 0 && (
+                  {canPay && due > 0 && (
                     <Btn onClick={() => openPay(m)}>
                       {t("pay_commission")}
                     </Btn>

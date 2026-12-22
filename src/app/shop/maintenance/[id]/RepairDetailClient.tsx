@@ -134,6 +134,23 @@ export default function RepairDetailClient({
       alert(t("error_generic"));
     } else {
       setRepair((r) => ({ ...r, status: next }));
+      if (next === "ready" || next === "delivered") {
+        if (next === "delivered") await confirmCommission(supabase, repair.id);
+        void notifyShop({
+          shopId: shop.id,
+          type: next === "ready" ? "repair_ready" : "repair_delivered",
+          title: next === "ready" ? "جهاز جاهز للاستلام" : "تم تسليم جهاز",
+          body: `${repair.code} — ${repair.device_type} ${repair.device_model} — ${repair.customer_name}`,
+          repairId: repair.id,
+        });
+      }
+      if (next === "cancelled") {
+        await supabase
+          .from("employee_commissions")
+          .delete()
+          .eq("repair_id", repair.id)
+          .in("status", ["pending", "confirmed"]);
+      }
       if (next === "ready" && autoWhatsapp) {
         window.open(
           waLink(
@@ -268,7 +285,7 @@ export default function RepairDetailClient({
     void notifyShop({
       shopId: shop.id,
       type: "repair_delivered",
-      title: lang === "ar" ? "تم تسليم جهاز" : "Device delivered",
+      title: "تم تسليم جهاز",
       body: `${repair.code} — ${repair.device_type} ${repair.device_model} — ${repair.customer_name}`,
       repairId: repair.id,
     });
@@ -301,7 +318,7 @@ export default function RepairDetailClient({
     void notifyShop({
       shopId: shop.id,
       type: "payment_collected",
-      title: lang === "ar" ? "تم تحصيل مبلغ" : "Payment collected",
+      title: "تم تحصيل مبلغ",
       body: `${repair.code} — ${fmtMoney(collectAmount)} — ${repair.customer_name}`,
       repairId: repair.id,
     });
@@ -347,19 +364,19 @@ export default function RepairDetailClient({
       .update({ pay_status: "paid" })
       .eq("repair_id", repair.id)
       .eq("pay_status", "credit");
-    // إلغاء عمولة معلقة إن وجدت (الجدول قد لا يكون موجودًا بعد)
+    // إلغاء العمولة المعلقة/المؤكدة إن وجدت (الجدول قد لا يكون موجودًا بعد)
     await supabase
       .from("employee_commissions")
       .delete()
       .eq("repair_id", repair.id)
-      .eq("status", "pending");
+      .in("status", ["pending", "confirmed"]);
     setRepair((r) => ({ ...r, status: "returned", parts_pay_status: "paid" }));
     setParts((ps) => ps.map((p) => ({ ...p, pay_status: "paid" as const })));
     setMsg(t("device_returned_done"));
     void notifyShop({
       shopId: shop.id,
       type: "repair_returned",
-      title: lang === "ar" ? "تم إرجاع جهاز بدون صيانة" : "Device returned unrepaired",
+      title: "تم إرجاع جهاز بدون صيانة",
       body: `${repair.code} — ${repair.device_type} ${repair.device_model} — ${repair.customer_name}`,
       repairId: repair.id,
     });
@@ -392,7 +409,7 @@ export default function RepairDetailClient({
     void notifyShop({
       shopId: shop.id,
       type: "repair_deleted",
-      title: lang === "ar" ? "تم حذف صيانة نهائيًا" : "Repair deleted permanently",
+      title: "تم حذف صيانة نهائيًا",
       body: `${repair.code} — ${repair.device_type} ${repair.device_model} — ${repair.customer_name}`,
     });
     router.push("/shop/maintenance");

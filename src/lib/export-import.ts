@@ -26,6 +26,9 @@ export const SHOP_TABLES = [
   'subscriptions',
   'activity_log',
   'losses',
+  'supplier_payments',
+  'employee_commissions',
+  'notifications',
 ] as const
 
 export type ShopTableName = (typeof SHOP_TABLES)[number]
@@ -42,6 +45,18 @@ const TABLES_WITH_SHOP_ID: ShopTableName[] = [
   'subscriptions',
   'activity_log',
   'losses',
+  'supplier_payments',
+  'employee_commissions',
+  'notifications',
+]
+
+/** جداول قد لا تكون موجودة قبل تحديث 0010 — غيابها لا يفشل التصدير.
+ *  (notification_reads و push_subscriptions لا تُصدَّر: حالة قراءة
+ *  واشتراكات أجهزة لكل مستخدم، تُبنى من جديد تلقائيًا.) */
+const OPTIONAL_TABLES: ShopTableName[] = [
+  'supplier_payments',
+  'employee_commissions',
+  'notifications',
 ]
 
 export interface ShopExport {
@@ -59,6 +74,9 @@ export interface ShopExport {
   subscriptions: Record<string, unknown>[]
   activity_log: Record<string, unknown>[]
   losses: Record<string, unknown>[]
+  supplier_payments?: Record<string, unknown>[]
+  employee_commissions?: Record<string, unknown>[]
+  notifications?: Record<string, unknown>[]
 }
 
 export interface ImportSummary {
@@ -80,6 +98,7 @@ async function fetchShopRows(
     .eq('shop_id', shopId)
     .order('created_at', { ascending: true })
   if (error) {
+    if (OPTIONAL_TABLES.includes(table)) return []
     throw new Error(`فشل قراءة ${table}: ${error.message}`)
   }
   return (data ?? []) as Row[]
@@ -102,7 +121,7 @@ export async function buildShopExport(
     throw new Error(`المحل غير موجود: ${shopId}`)
   }
 
-  const [cash_accounts, inventory_items, suppliers, repairs, transactions, closings, tickets, subscriptions, activity_log, losses] =
+  const [cash_accounts, inventory_items, suppliers, repairs, transactions, closings, tickets, subscriptions, activity_log, losses, supplier_payments, employee_commissions, notifications] =
     await Promise.all([
       fetchShopRows(client, 'cash_accounts', shopId),
       fetchShopRows(client, 'inventory_items', shopId),
@@ -114,6 +133,9 @@ export async function buildShopExport(
       fetchShopRows(client, 'subscriptions', shopId),
       fetchShopRows(client, 'activity_log', shopId),
       fetchShopRows(client, 'losses', shopId),
+      fetchShopRows(client, 'supplier_payments', shopId),
+      fetchShopRows(client, 'employee_commissions', shopId),
+      fetchShopRows(client, 'notifications', shopId),
     ])
 
   // قطع الغيار المستخدمة في صيانات هذا المحل
@@ -146,6 +168,9 @@ export async function buildShopExport(
     subscriptions,
     activity_log,
     losses,
+    supplier_payments,
+    employee_commissions,
+    notifications,
   }
 }
 

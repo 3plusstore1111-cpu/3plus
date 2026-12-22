@@ -1,4 +1,4 @@
-import { canSeePartsCost, featureOn, getShopContext, hideProfits, isShopOwner } from "@/lib/shop-context";
+import { canSeePartsCost, featureOn, getShopContext, hideProfits } from "@/lib/shop-context";
 import MoreClient from "./MoreClient";
 
 export const dynamic = "force-dynamic";
@@ -15,7 +15,7 @@ export default async function MorePage() {
       // الموردون مفعّلون افتراضيًا لكل محل؛ المالك يستطيع إيقافهم من
       // Control ← إدارة المميزات.
       suppliersEnabled={shop?.features?.suppliers !== false}
-      staffEnabled={isShopOwner(profile)}
+      staffEnabled={true}
     />
   );
 }
