@@ -40,7 +40,11 @@ export default async function ShopLayout({
 
   return (
     <div className="min-h-screen bg-navy pb-24 text-slate-100">
-      <ShopHeader shopName={shop?.name} />
+      <ShopHeader
+        shopName={shop?.name}
+        shopId={shop?.id}
+        showBell={profile.role === "owner" || profile.role === "shop_owner"}
+      />
       {showWarning && (
         <div className="bg-gold px-3 py-2 text-center text-sm font-bold text-[#0b1220]">
           ⚠ اشتراكك قرب ينتهي — باقي {left} يوم، ينتهي في{" "}

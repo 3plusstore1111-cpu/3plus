@@ -35,6 +35,8 @@ export default function UsersClient({
   const [showPartsCost, setShowPartsCost] = useState(false);
   const [editing, setEditing] = useState<Profile | null>(null);
   const [editPerms, setEditPerms] = useState<Record<string, boolean>>({});
+  const [editCommissionType, setEditCommissionType] = useState("none");
+  const [editCommissionValue, setEditCommissionValue] = useState(0);
   const [error, setError] = useState("");
   const [msg, setMsg] = useState("");
   const [busy, setBusy] = useState(false);
@@ -98,6 +100,8 @@ export default function UsersClient({
   function openEdit(p: Profile) {
     setEditing(p);
     setEditPerms({ ...(p.permissions ?? {}) });
+    setEditCommissionType(p.commission_type ?? "none");
+    setEditCommissionValue(Number(p.commission_value ?? 0));
   }
 
   async function savePerms(e: React.FormEvent) {
@@ -107,7 +111,12 @@ export default function UsersClient({
     const supabase = createClient();
     const { error } = await supabase
       .from("profiles")
-      .update({ permissions: editPerms })
+      .update({
+        permissions: editPerms,
+        commission_type: editCommissionType,
+        commission_value:
+          editCommissionType === "none" ? 0 : editCommissionValue,
+      })
       .eq("id", editing.id);
     if (error) {
       setError(error.message);
@@ -303,6 +312,13 @@ export default function UsersClient({
                 {" • "}
                 {t("show_parts_cost")}:{" "}
                 {p.permissions?.show_parts_cost ? t("yes") : t("no")}
+                {p.commission_type && p.commission_type !== "none" && (
+                  <>
+                    {" • "}
+                    {t("commission")}: {Number(p.commission_value ?? 0)}
+                    {p.commission_type === "fixed" ? "" : "٪"}
+                  </>
+                )}
               </div>
               <div className="mt-3 flex flex-wrap gap-2">
                 <Btn variant="ghost" onClick={() => openEdit(p)}>
@@ -355,6 +371,35 @@ export default function UsersClient({
               />
               {t("show_parts_cost")}
             </label>
+            <div className="grid grid-cols-2 gap-3">
+              <Field label={t("commission")}>
+                <select
+                  value={editCommissionType}
+                  onChange={(e) => setEditCommissionType(e.target.value)}
+                >
+                  <option value="none">{t("commission_none")}</option>
+                  <option value="percent_profit">
+                    {t("commission_percent_profit")}
+                  </option>
+                  <option value="percent_service">
+                    {t("commission_percent_service")}
+                  </option>
+                  <option value="fixed">{t("commission_fixed")}</option>
+                </select>
+              </Field>
+              {editCommissionType !== "none" && (
+                <Field label={t("commission_value")}>
+                  <input
+                    type="number"
+                    inputMode="decimal"
+                    value={editCommissionValue || ""}
+                    onChange={(e) =>
+                      setEditCommissionValue(Number(e.target.value))
+                    }
+                  />
+                </Field>
+              )}
+            </div>
             <div>
               <div className="mb-2 text-sm font-bold text-slate-300">
                 {t("section_permissions")}

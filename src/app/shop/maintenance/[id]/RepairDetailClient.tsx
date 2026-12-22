@@ -25,6 +25,7 @@ import {
 } from "@/lib/utils";
 import { createClient } from "@/lib/supabase/client";
 import { notifyShop } from "@/lib/notify";
+import { confirmCommission } from "@/lib/commission";
 import { Btn, Card, Field, Modal } from "@/components/ui";
 import StatusBadge from "@/components/StatusBadge";
 import Receipt from "@/components/Receipt";
@@ -47,6 +48,8 @@ export default function RepairDetailClient({
   suppliers,
   partsPaid: partsPaidInitial,
   labourPaid: labourPaidInitial,
+  partsPaidAmount: partsPaidAmountInitial,
+  labourPaidAmount: labourPaidAmountInitial,
   receiptsEnabled,
   qrEnabled,
   inventoryEnabled,
@@ -62,6 +65,8 @@ export default function RepairDetailClient({
   suppliers: Supplier[];
   partsPaid: boolean;
   labourPaid: boolean;
+  partsPaidAmount: number;
+  labourPaidAmount: number;
   receiptsEnabled: boolean;
   qrEnabled: boolean;
   inventoryEnabled: boolean;
@@ -77,6 +82,8 @@ export default function RepairDetailClient({
   const [parts, setParts] = useState(initialParts);
   const [partsPaid, setPartsPaid] = useState(partsPaidInitial);
   const [labourPaid, setLabourPaid] = useState(labourPaidInitial);
+  const [partsPaidAmount, setPartsPaidAmount] = useState(partsPaidAmountInitial);
+  const [labourPaidAmount, setLabourPaidAmount] = useState(labourPaidAmountInitial);
   const [collectOpen, setCollectOpen] = useState(false);
   const [collectAmount, setCollectAmount] = useState(0);
   const [receiptKind, setReceiptKind] = useState<"receive" | "delivery" | null>(null);
@@ -90,17 +97,22 @@ export default function RepairDetailClient({
   const [partSupplierId, setPartSupplierId] = useState("");
   const [msg, setMsg] = useState("");
 
-  // إجمالي المستحق للمورد من القطع الآجلة (تكلفة × كمية) — عرض فقط، بلا أي قيد مالي
-  const supplierCreditTotal = parts
-    .filter((p) => (p.pay_status ?? "paid") === "credit")
-    .reduce((s, p) => s + Number(p.cost) * p.qty, 0);
+  // إجمالي المستحق للمورد من القطع الآجلة (تكلفة × كمية) ناقص
+  // ما دُفع فعلًا على دفعات — عرض فقط، بلا أي قيد مالي
+  const supplierCreditTotal = Math.max(
+    0,
+    parts
+      .filter((p) => (p.pay_status ?? "paid") === "credit")
+      .reduce((s, p) => s + Number(p.cost) * p.qty, 0) -
+      (parts.length > 0 ? partsPaidAmount : 0),
+  );
 
   // المستحق للمورد من تكلفة القطع الإجمالية (قطع بدون مخزون):
   // يُحسب فقط عندما لا توجد صفوف قطع لهذه الصيانة، حتى لا تُحسب
   // تكلفة قطع المخزون مرتين (هي تُعرض في سطرها الخاص أعلاه).
   const aggregateCredit =
     (repair.parts_pay_status ?? "paid") === "credit" && parts.length === 0
-      ? Number(repair.parts_cost)
+      ? Math.max(0, Number(repair.parts_cost) - partsPaidAmount)
       : 0;
 
   const [optStatus, setOptStatus] = useOptimistic(
@@ -140,8 +152,14 @@ export default function RepairDetailClient({
   // كل خطوة محمية بشرطها حتى لا يُحسب أي مبلغ مرتين.
   async function deliverDevice() {
     const remaining = remainingOf(repair);
-    const partsCost = Number(repair.parts_cost);
-    const labourCost = Number(repair.labour_cost);
+    const partsCost = Math.max(
+      0,
+      Number(repair.parts_cost) - partsPaidAmount,
+    );
+    const labourCost = Math.max(
+      0,
+      Number(repair.labour_cost) - labourPaidAmount,
+    );
     const lines = [
       repair.status === "delivered"
         ? t("settle_confirm")
@@ -232,6 +250,7 @@ export default function RepairDetailClient({
     }));
     if (partsCost > 0 && !partsPaid) {
       setPartsPaid(true);
+      setPartsPaidAmount(Number(repair.parts_cost));
       setParts((p) =>
         p.map((x) =>
           x.pay_status === "credit"
@@ -240,8 +259,19 @@ export default function RepairDetailClient({
         ),
       );
     }
-    if (labourCost > 0 && !labourPaid) setLabourPaid(true);
+    if (labourCost > 0 && !labourPaid) {
+      setLabourPaid(true);
+      setLabourPaidAmount(Number(repair.labour_cost));
+    }
     setMsg(t("delivered_settled"));
+    await confirmCommission(supabase, repair.id);
+    void notifyShop({
+      shopId: shop.id,
+      type: "repair_delivered",
+      title: lang === "ar" ? "تم تسليم جهاز" : "Device delivered",
+      body: `${repair.code} — ${repair.device_type} ${repair.device_model} — ${repair.customer_name}`,
+      repairId: repair.id,
+    });
     router.refresh();
   }
 
@@ -267,8 +297,15 @@ export default function RepairDetailClient({
       .eq("id", repair.id);
     setRepair((r) => ({ ...r, deposit: newDeposit }));
     setCollectOpen(false);
-    setCollectAmount(0);
     setMsg(t("payment_saved"));
+    void notifyShop({
+      shopId: shop.id,
+      type: "payment_collected",
+      title: lang === "ar" ? "تم تحصيل مبلغ" : "Payment collected",
+      body: `${repair.code} — ${fmtMoney(collectAmount)} — ${repair.customer_name}`,
+      repairId: repair.id,
+    });
+    setCollectAmount(0);
     router.refresh();
   }
 
@@ -363,7 +400,11 @@ export default function RepairDetailClient({
   }
 
   async function payCost(kind: "parts" | "labour") {
-    const amount = kind === "parts" ? Number(repair.parts_cost) : Number(repair.labour_cost);
+    // ما تبقى فقط بعد أي دفعات سابقة للمورد
+    const amount =
+      kind === "parts"
+        ? Math.max(0, Number(repair.parts_cost) - partsPaidAmount)
+        : Math.max(0, Number(repair.labour_cost) - labourPaidAmount);
     if (amount <= 0) return;
     const supabase = createClient();
     const { error } = await supabase.from("transactions").insert({
@@ -380,6 +421,7 @@ export default function RepairDetailClient({
     }
     if (kind === "parts") {
       setPartsPaid(true);
+      setPartsPaidAmount(Number(repair.parts_cost));
       // دفع تكلفة القطع يعني "دفعت للمورد": تُغلق كل آجلات المورد
       // لهذه الصيانة (الإجمالي + قطع المخزون الآجلة) كعلامة فقط —
       // القيد المالي هو حركة parts نفسها، حتى لا تُحسب مرتين.
@@ -400,7 +442,10 @@ export default function RepairDetailClient({
             : x,
         ),
       );
-    } else setLabourPaid(true);
+    } else {
+      setLabourPaid(true);
+      setLabourPaidAmount(Number(repair.labour_cost));
+    }
     setMsg(t("cost_paid"));
     router.refresh();
   }

@@ -1,11 +1,16 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useLang } from "@/lib/i18n";
 import type { CashAccount, Repair, Supplier } from "@/lib/types";
 import { fmtMoney, profitOf, remainingOf, STATUS_LABELS } from "@/lib/utils";
 import { createClient } from "@/lib/supabase/client";
+import {
+  fetchStaff,
+  syncCommission,
+  type StaffMember,
+} from "@/lib/commission";
 import { Btn, Card, Field } from "@/components/ui";
 
 const WARRANTY_OPTIONS = [0, 1, 3, 6, 12];
@@ -51,6 +56,12 @@ export default function EditRepairClient({
   );
   const [warranty, setWarranty] = useState(repair.warranty_months);
   const [status, setStatus] = useState(repair.status);
+  const [staff, setStaff] = useState<StaffMember[]>([]);
+  const [technicianId, setTechnicianId] = useState(repair.technician_id ?? "");
+
+  useEffect(() => {
+    void fetchStaff().then(setStaff);
+  }, []);
 
   async function save() {
     setError("");
@@ -76,14 +87,27 @@ export default function EditRepairClient({
         deposit_account_id: depositAccountId || null,
         warranty_months: warranty,
         status,
+        technician_id: technicianId || null,
       })
       .eq("id", repair.id)
       .eq("shop_id", shopId);
-    setSaving(false);
     if (error) {
+      setSaving(false);
       setError(t("error_generic"));
       return;
     }
+    await syncCommission(supabase, {
+      shopId,
+      repairId: repair.id,
+      staff: staff.find((m) => m.id === technicianId),
+      repair: {
+        service_price: servicePrice,
+        discount,
+        parts_cost: partsCost,
+        labour_cost: labourCost,
+      },
+    });
+    setSaving(false);
     router.push(`/shop/maintenance/${repair.id}`);
     router.refresh();
   }
@@ -173,6 +197,21 @@ export default function EditRepairClient({
             ))}
           </select>
         </Field>
+        {staff.length > 0 && (
+          <Field label={t("technician")}>
+            <select
+              value={technicianId}
+              onChange={(e) => setTechnicianId(e.target.value)}
+            >
+              <option value="">{t("none")}</option>
+              {staff.map((m) => (
+                <option key={m.id} value={m.id}>
+                  {m.full_name || m.email}
+                </option>
+              ))}
+            </select>
+          </Field>
+        )}
         <Field label={t("warranty")}>
           <select value={warranty} onChange={(e) => setWarranty(Number(e.target.value))}>
             {WARRANTY_OPTIONS.map((m) => (

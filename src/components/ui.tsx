@@ -5,6 +5,7 @@ import { usePathname } from "next/navigation";
 import { useEffect, useState, type ReactNode } from "react";
 import { useLang, type DictKey } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
+import NotificationBell from "@/components/NotificationBell";
 
 export function Card({
   children,
@@ -216,7 +217,15 @@ export function ThemeToggle() {
   );
 }
 
-export function ShopHeader({ shopName }: { shopName?: string | null }) {
+export function ShopHeader({
+  shopName,
+  shopId,
+  showBell,
+}: {
+  shopName?: string | null;
+  shopId?: string | null;
+  showBell?: boolean;
+}) {
   const { lang, setLang, t } = useLang();
   return (
     <header className="sticky top-0 z-40 border-b border-line bg-navy/95 backdrop-blur">
@@ -240,6 +249,7 @@ export function ShopHeader({ shopName }: { shopName?: string | null }) {
           )}
         </div>
         <div className="flex shrink-0 items-center gap-2">
+          {showBell && shopId && <NotificationBell shopId={shopId} />}
           <ThemeToggle />
           <button
             onClick={() => setLang(lang === "ar" ? "en" : "ar")}

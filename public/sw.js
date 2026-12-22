@@ -6,7 +6,7 @@
  * لأن تخزينها في الكاش كان يعرض نسخًا قديمة بعد كل تحديث:
  * التعديلات والحالات والتقفيل كانت تظهر متأخرة أو لا تظهر أصلًا.
  */
-const CACHE = "3plus-v3";
+const CACHE = "3plus-v4";
 const CORE = ["/manifest.webmanifest", "/icons/icon-192.png", "/icons/icon-512.png"];
 
 self.addEventListener("install", (e) => {
@@ -58,4 +58,43 @@ self.addEventListener("fetch", (e) => {
     );
   }
   // أي طلب آخر لنفس النطاق: شبكة فقط.
+});
+
+// إشعارات التليفون (Web Push): تصل والتطبيق مقفول
+self.addEventListener("push", (e) => {
+  let data = {};
+  try {
+    data = e.data ? e.data.json() : {};
+  } catch {
+    data = { title: "3PLUS", body: e.data ? e.data.text() : "" };
+  }
+  const title = data.title || "3PLUS";
+  e.waitUntil(
+    self.registration.showNotification(title, {
+      body: data.body || "",
+      icon: "/icons/icon-192.png",
+      badge: "/icons/icon-192.png",
+      dir: "rtl",
+      lang: "ar",
+      data: { url: data.url || "/shop/notifications" },
+    }),
+  );
+});
+
+self.addEventListener("notificationclick", (e) => {
+  e.notification.close();
+  const url = (e.notification.data && e.notification.data.url) || "/shop/notifications";
+  e.waitUntil(
+    self.clients
+      .matchAll({ type: "window", includeUncontrolled: true })
+      .then((clients) => {
+        for (const client of clients) {
+          if ("focus" in client) {
+            client.navigate(url).catch(() => {});
+            return client.focus();
+          }
+        }
+        return self.clients.openWindow(url);
+      }),
+  );
 });

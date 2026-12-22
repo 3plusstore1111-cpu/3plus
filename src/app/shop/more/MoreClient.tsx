@@ -13,6 +13,7 @@ export default function MoreClient({
   qrEnabled,
   customersEnabled,
   suppliersEnabled,
+  staffEnabled,
 }: {
   hideDashboard: boolean;
   inventoryEnabled: boolean;
@@ -20,6 +21,7 @@ export default function MoreClient({
   qrEnabled: boolean;
   customersEnabled: boolean;
   suppliersEnabled: boolean;
+  staffEnabled: boolean;
 }) {
   const { t } = useLang();
   const router = useRouter();
@@ -32,6 +34,7 @@ export default function MoreClient({
     { href: "/shop/customers", label: t("customer_log"), show: customersEnabled },
     { href: "/shop/inventory", label: t("inventory"), show: inventoryEnabled },
     { href: "/shop/suppliers", label: t("suppliers"), show: suppliersEnabled },
+    { href: "/shop/staff", label: t("staff_accounting"), show: staffEnabled },
     { href: "/shop/due", label: t("due_alerts"), show: dueEnabled },
     { href: "/shop/returns", label: t("returns_losses"), show: true },
     { href: "/shop/qr", label: t("qr_tracking"), show: qrEnabled },

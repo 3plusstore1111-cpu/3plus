@@ -31,12 +31,22 @@ export default async function RepairDetailPage({
   const supabase = await createClient();
   const { data: txs } = await supabase
     .from("transactions")
-    .select("type")
+    .select("type, amount")
     .eq("shop_id", shop.id)
     .eq("repair_id", id)
     .in("type", ["parts", "labour"]);
-  const partsPaid = (txs ?? []).some((x) => x.type === "parts");
-  const labourPaid = (txs ?? []).some((x) => x.type === "labour");
+  // المدفوع فعليًا قد يكون على دفعات (دفعة للمورد) — نجمع المبالغ
+  const partsPaidAmount = (txs ?? [])
+    .filter((x) => x.type === "parts")
+    .reduce((s, x) => s + Number(x.amount || 0), 0);
+  const labourPaidAmount = (txs ?? [])
+    .filter((x) => x.type === "labour")
+    .reduce((s, x) => s + Number(x.amount || 0), 0);
+  const partsPaid =
+    Number(repair.parts_cost) > 0 && partsPaidAmount >= Number(repair.parts_cost);
+  const labourPaid =
+    Number(repair.labour_cost) > 0 &&
+    labourPaidAmount >= Number(repair.labour_cost);
   return (
     <RepairDetailClient
       shop={shop}
@@ -47,6 +57,8 @@ export default async function RepairDetailPage({
       suppliers={suppliers}
       partsPaid={partsPaid}
       labourPaid={labourPaid}
+      partsPaidAmount={partsPaidAmount}
+      labourPaidAmount={labourPaidAmount}
       receiptsEnabled={featureOn(shop, "receipts")}
       qrEnabled={featureOn(shop, "qr_tracking")}
       inventoryEnabled={featureOn(shop, "inventory")}

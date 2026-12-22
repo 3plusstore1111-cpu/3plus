@@ -1,11 +1,17 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useLang } from "@/lib/i18n";
 import type { CashAccount, InventoryItem, Shop, Supplier } from "@/lib/types";
 import { cn, customerWhatsappMessage, fmtMoney, genRepairCode, profitOf, remainingOf, waLink } from "@/lib/utils";
 import { createClient } from "@/lib/supabase/client";
+import { notifyShop } from "@/lib/notify";
+import {
+  fetchStaff,
+  syncCommission,
+  type StaffMember,
+} from "@/lib/commission";
 import { Btn, Card, Field } from "@/components/ui";
 import Receipt from "@/components/Receipt";
 
@@ -61,6 +67,22 @@ export default function NewRepairClient({
     accounts.find((a) => a.is_default)?.id ?? accounts[0]?.id ?? "",
   );
   const [warranty, setWarranty] = useState(0);
+  const [staff, setStaff] = useState<StaffMember[]>([]);
+  const [technicianId, setTechnicianId] = useState("");
+
+  useEffect(() => {
+    void (async () => {
+      const list = await fetchStaff();
+      setStaff(list);
+      const supabase = createClient();
+      const {
+        data: { user },
+      } = await supabase.auth.getUser();
+      if (user && list.some((m) => m.id === user.id)) {
+        setTechnicianId(user.id);
+      }
+    })();
+  }, []);
   const [picked, setPicked] = useState<PickedItem[]>([]);
   const [savedRepair, setSavedRepair] = useState<{
     repair: Parameters<typeof Receipt>[0]["repair"];
@@ -128,6 +150,9 @@ export default function NewRepairClient({
     setSaving(true);
     try {
       const supabase = createClient();
+      const {
+        data: { user },
+      } = await supabase.auth.getUser();
       const code = genRepairCode();
       const { data: repair, error: rErr } = await supabase
         .from("repairs")
@@ -151,6 +176,8 @@ export default function NewRepairClient({
           deposit_account_id: depositAccountId || null,
           status: "new",
           warranty_months: warranty,
+          technician_id: technicianId || null,
+          created_by: user?.id ?? null,
         })
         .select()
         .single();
@@ -192,6 +219,25 @@ export default function NewRepairClient({
         shop_id: shop.id,
         action: "add_repair",
         details: `${code} — ${deviceType} ${deviceModel}`,
+      });
+
+      await syncCommission(supabase, {
+        shopId: shop.id,
+        repairId: repair.id,
+        staff: staff.find((m) => m.id === technicianId),
+        repair: {
+          service_price: servicePrice,
+          discount,
+          parts_cost: partsCost,
+          labour_cost: labourCost,
+        },
+      });
+      void notifyShop({
+        shopId: shop.id,
+        type: "repair_created",
+        title: lang === "ar" ? "جهاز جديد اتسجل" : "New device registered",
+        body: `${code} — ${deviceType} ${deviceModel} — ${customerName}`,
+        repairId: repair.id,
       });
 
       setSavedRepair({ repair });
@@ -405,6 +451,21 @@ export default function NewRepairClient({
                 ))}
               </select>
             </Field>
+            {staff.length > 0 && (
+              <Field label={t("technician")}>
+                <select
+                  value={technicianId}
+                  onChange={(e) => setTechnicianId(e.target.value)}
+                >
+                  <option value="">{t("none")}</option>
+                  {staff.map((m) => (
+                    <option key={m.id} value={m.id}>
+                      {m.full_name || m.email}
+                    </option>
+                  ))}
+                </select>
+              </Field>
+            )}
             <div className="flex justify-between rounded-xl bg-navy2 p-3 text-sm">
               {showPartsCost && (
                 <span>

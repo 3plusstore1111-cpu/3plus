@@ -27,11 +27,25 @@ export default async function ProfitsPage() {
   } catch {
     parts = [];
   }
+  // عمولات الموظفين المؤكدة/المدفوعة — تُخصم من صافي الربح
+  let commissions: { amount: number; created_at: string }[] = [];
+  try {
+    const supabase = await createClient();
+    const { data } = await supabase
+      .from("employee_commissions")
+      .select("amount, created_at")
+      .eq("shop_id", shop.id)
+      .in("status", ["confirmed", "paid"]);
+    commissions = (data ?? []) as typeof commissions;
+  } catch {
+    commissions = [];
+  }
   return (
     <ProfitsClient
       repairs={repairs}
       closings={closings}
       parts={parts}
+      commissions={commissions}
       closingTime={shop.closing_time}
       hidden={hideProfits(profile) || !canSeePartsCost(profile)}
       advancedEnabled={featureOn(shop, "advanced_reports")}

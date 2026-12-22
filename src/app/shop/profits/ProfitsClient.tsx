@@ -13,6 +13,7 @@ export default function ProfitsClient({
   repairs,
   closings,
   parts,
+  commissions,
   closingTime,
   hidden,
   advancedEnabled,
@@ -21,6 +22,7 @@ export default function ProfitsClient({
   repairs: Repair[];
   closings: Closing[];
   parts: { name: string; qty: number; repair_id: string }[];
+  commissions: { amount: number; created_at: string }[];
   closingTime: string | null;
   hidden: boolean;
   advancedEnabled: boolean;
@@ -54,7 +56,13 @@ export default function ProfitsClient({
     (s, r) => s + Number(r.parts_cost) + Number(r.labour_cost),
     0,
   );
-  const profit = monthRepairs.reduce((s, r) => s + profitOf(r), 0);
+  const monthCommissions = commissions
+    .filter(
+      (c) => businessDateOf(c.created_at, closingTime).slice(0, 7) === month,
+    )
+    .reduce((s, c) => s + Number(c.amount || 0), 0);
+  const profit =
+    monthRepairs.reduce((s, r) => s + profitOf(r), 0) - monthCommissions;
   const closingsProfit = monthClosings.reduce((s, c) => s + Number(c.net_profit), 0);
   const delivered = monthRepairs.filter((r) => r.status === "delivered").length;
   const avgProfit =
@@ -102,6 +110,13 @@ export default function ProfitsClient({
         <StatCard label={t("revenue")} value={fmtMoney(revenue)} color="#22c55e" />
         <StatCard label={t("total_costs")} value={fmtMoney(costs)} color="#f97316" />
         <StatCard label={t("total_profit")} value={fmtMoney(profit)} />
+        {monthCommissions > 0 && (
+          <StatCard
+            label={t("staff_accounting")}
+            value={fmtMoney(monthCommissions)}
+            color="#f59e0b"
+          />
+        )}
         <StatCard
           label={t("repairs_in_month")}
           value={monthRepairs.length}

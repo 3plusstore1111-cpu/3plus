@@ -9,6 +9,8 @@ export interface Profile {
   shop_id: string | null;
   full_name: string | null;
   permissions: Record<string, boolean>;
+  commission_type?: "none" | "percent_profit" | "percent_service" | "fixed";
+  commission_value?: number;
   created_at?: string;
 }
 

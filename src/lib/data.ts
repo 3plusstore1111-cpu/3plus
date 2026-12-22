@@ -243,8 +243,35 @@ export interface SupplierDebt {
   supplier_id: string;
   supplier_name: string;
   supplier_phone: string | null;
+  /** المتبقي المستحق بعد خصم الدفعات */
   total: number;
+  /** مجموع الدفعات المدفوعة للمورد */
+  paid_total: number;
   items: SupplierDebtItem[];
+}
+
+export interface SupplierPayment {
+  id: string;
+  shop_id: string;
+  supplier_id: string | null;
+  supplier_name: string | null;
+  amount: number;
+  cash_account_id: string | null;
+  note: string | null;
+  created_at: string;
+}
+
+export async function listSupplierPayments(
+  shopId: string,
+): Promise<SupplierPayment[]> {
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .from("supplier_payments")
+    .select("*")
+    .eq("shop_id", shopId)
+    .order("created_at", { ascending: false });
+  if (error) return [];
+  return (data as SupplierPayment[]) ?? [];
 }
 
 /**
@@ -260,7 +287,8 @@ export async function listSupplierDebts(
   shopId: string,
 ): Promise<SupplierDebt[]> {
   const supabase = await createClient();
-  const [suppliersRes, repairsRes, partsRes] = await Promise.all([
+  const [suppliersRes, repairsRes, partsRes, paymentsRes, txsRes] =
+    await Promise.all([
     supabase
       .from("suppliers")
       .select("id, name, phone")
@@ -277,8 +305,35 @@ export async function listSupplierDebts(
         "repair_id, name, cost, qty, pay_status, supplier_id, repairs!inner(shop_id, code, created_at)",
       )
       .eq("repairs.shop_id", shopId),
+    supabase
+      .from("supplier_payments")
+      .select("supplier_id, amount")
+      .eq("shop_id", shopId),
+    supabase
+      .from("transactions")
+      .select("repair_id, amount")
+      .eq("shop_id", shopId)
+      .eq("type", "parts")
+      .not("repair_id", "is", null),
   ]);
   if (suppliersRes.error || repairsRes.error || partsRes.error) return [];
+  const paidBySupplier = new Map<string, number>();
+  for (const p of paymentsRes.data ?? []) {
+    if (!p.supplier_id) continue;
+    paidBySupplier.set(
+      p.supplier_id,
+      (paidBySupplier.get(p.supplier_id) ?? 0) + Number(p.amount || 0),
+    );
+  }
+  // ما دُفع فعليًا لكل صيانة من تكلفة قطعها (دفعات أو دفع كامل)
+  const paidByRepair = new Map<string, number>();
+  for (const tx of txsRes.data ?? []) {
+    if (!tx.repair_id) continue;
+    paidByRepair.set(
+      tx.repair_id,
+      (paidByRepair.get(tx.repair_id) ?? 0) + Number(tx.amount || 0),
+    );
+  }
   const suppliers = (suppliersRes.data ?? []) as {
     id: string;
     name: string;
@@ -310,6 +365,7 @@ export async function listSupplierDebts(
       supplier_name: s.name,
       supplier_phone: s.phone,
       total: 0,
+      paid_total: paidBySupplier.get(supplierId) ?? 0,
       items: [],
     };
     d.items.push(item);
@@ -345,6 +401,30 @@ export async function listSupplierDebts(
       part_name: null,
       amount: Number(r.parts_cost),
     });
+  }
+
+  // خصم ما دُفع فعليًا لكل صيانة من بنودها الآجلة: البند المدفوع
+  // بالكامل يختفي، والمدفوع جزئيًا يظهر بمتبقيه فقط. بهذا لا
+  // يتأثر الحساب بقلب علامة الآجل عند الدفع الكامل من التفاصيل.
+  for (const d of bySupplier.values()) {
+    const remainingByRepair = new Map(paidByRepair);
+    const remainingItems: SupplierDebtItem[] = [];
+    const oldestFirst = [...d.items].sort((a, b) =>
+      a.repair_date.localeCompare(b.repair_date),
+    );
+    for (const item of oldestFirst) {
+      const paid = remainingByRepair.get(item.repair_id) ?? 0;
+      if (paid >= item.amount) {
+        remainingByRepair.set(item.repair_id, paid - item.amount);
+      } else if (paid > 0) {
+        remainingItems.push({ ...item, amount: item.amount - paid });
+        remainingByRepair.set(item.repair_id, 0);
+      } else {
+        remainingItems.push(item);
+      }
+    }
+    d.items = remainingItems;
+    d.total = remainingItems.reduce((s, i) => s + i.amount, 0);
   }
 
   return [...bySupplier.values()]
